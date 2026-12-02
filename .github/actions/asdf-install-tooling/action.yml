@@ -94,13 +94,14 @@ runs:
                   COMBINED_HASHES="${COMBINED_HASHES}${FILE_HASH}"
                 fi
               done
+              COMBINED_HASHES="${COMBINED_HASHES}$(sha256sum "$PLUGINS_LOCK" | awk '{print $1}')"
 
               # Now generate a final hash of the combined hashes (this is the "hash of hashes")
               FINAL_HASH=$(echo -n "$COMBINED_HASHES" | sha256sum | awk '{print $1}')
 
               # Emitted as three values, not one, because the fallbacks below are prefixes of
               # the primary key and every consumer has to agree on where they cut.
-              PREFIX="${RUNNER_OS}-${DETECTED_ARCH}-${INPUTS_VERSION}-tooling-"
+              PREFIX="${RUNNER_OS}-${DETECTED_ARCH}-${INPUTS_VERSION}-tooling-pinned-"
               echo "cache_key=${PREFIX}${FINAL_HASH}-week-${WEEK_NUMBER}" | tee -a "$GITHUB_OUTPUT"
               echo "cache_key_tools_prefix=${PREFIX}${FINAL_HASH}-" | tee -a "$GITHUB_OUTPUT"
               echo "cache_key_any_prefix=${PREFIX}" | tee -a "$GITHUB_OUTPUT"
@@ -113,6 +114,7 @@ runs:
               DETECTED_ARCH: ${{ steps.detect-arch.outputs.arch }}
               INPUTS_TOOL_VERSIONS_FILES: ${{ inputs.tool_versions_files }}
               INPUTS_VERSION: ${{ inputs.version }}
+              PLUGINS_LOCK: ${{ github.action_path }}/plugins.lock
 
         - name: Check if asdf cache exists
           id: cache-asdf-check
@@ -269,7 +271,8 @@ runs:
                   exit 1
                 fi
                 plugin_dir="${plugins_root}/${plugin}"
-                if [ "$(git -C "$plugin_dir" rev-parse HEAD 2>/dev/null || true)" = "$commit" ]; then
+                if [ "$(git -C "$plugin_dir" rev-parse HEAD 2>/dev/null || true)" = "$commit" ] \
+                  && [ -z "$(git -C "$plugin_dir" status --porcelain 2>&1)" ]; then
                   echo "Plugin ${plugin} already at ${commit}"
                   continue
                 fi

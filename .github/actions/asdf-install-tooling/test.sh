@@ -50,6 +50,9 @@ git() {
     "-C $dir rev-parse HEAD")
       [ -f "$TEST_DIR/head" ] && cat "$TEST_DIR/head"
       ;;
+    "-C $dir status --porcelain")
+      [ ! -f "$TEST_DIR/dirty" ] || cat "$TEST_DIR/dirty"
+      ;;
     "clone --quiet --no-checkout $PLUGIN_URL $dir")
       local clone_attempt
       clone_attempt=$(($(wc -l < "$TEST_DIR/clone_attempts") + 1))
@@ -98,9 +101,10 @@ run_install() {
   for name in attempts timeouts delays clone_attempts clone_timeouts checkouts; do
     : > "$TEST_DIR/$name"
   done
-  rm -rf "$ASDF_DATA_DIR" "$TEST_DIR/head"
+  rm -rf "$ASDF_DATA_DIR" "$TEST_DIR/head" "$TEST_DIR/dirty"
   [ -z "${1:-}" ] || echo "$1" > "$TEST_DIR/head"
   [ -z "${EXTRA_PLUGIN:-}" ] || mkdir -p "$ASDF_DATA_DIR/plugins/$EXTRA_PLUGIN"
+  [ -z "${DIRTY:-}" ] || echo "$DIRTY" > "$TEST_DIR/dirty"
   status=0
   { bash "$TEST_DIR/pin.sh" && bash "$TEST_DIR/install.sh"; } > "$TEST_DIR/output" 2>&1 || status=$?
 }
@@ -165,6 +169,12 @@ run_install "$PIN"
 [ "$(count attempts)" -eq 1 ]
 grep -q "Plugin golang already at $PIN" "$TEST_DIR/output"
 echo 'PASS: plugin already at the pinned commit is not cloned again'
+
+DIRTY=' M bin/install' run_install "$PIN"
+[ "$status" -eq 0 ]
+[ "$(count clone_attempts)" -eq 1 ]
+[ "$(cat "$TEST_DIR/checkouts")" = "$PIN" ]
+echo 'PASS: plugin at the pinned commit with changed files is cloned again'
 
 run_install 0000000000000000000000000000000000000000
 [ "$status" -eq 0 ]
