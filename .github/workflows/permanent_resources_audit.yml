@@ -75,6 +75,9 @@ jobs:
 
     aws-list-regions:
         runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            id-token: write
         needs: triage
         if: needs.triage.outputs.run_aws == 'true'
         outputs:
@@ -83,11 +86,12 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
             - name: Configure AWS CLI
-              uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@8a091988d4e36ed3c0431fdbe98c7687e9a8ff3b # main
+              uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@ffc94d10c548aa6790d55a2ae475c8861b41a6ab # main
               with:
                   vault-addr: ${{ secrets.VAULT_ADDR }}
-                  vault-role-id: ${{ secrets.VAULT_ROLE_ID }}
-                  vault-secret-id: ${{ secrets.VAULT_SECRET_ID }}
+                  vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
+                  vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
+                  vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: eu-central-1
 
@@ -131,11 +135,12 @@ jobs:
                       secret/data/products/infrastructure-experience/ci/common SLACK_BOT_TOKEN;
 
             - name: Configure AWS CLI
-              uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@8a091988d4e36ed3c0431fdbe98c7687e9a8ff3b # main
+              uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@ffc94d10c548aa6790d55a2ae475c8861b41a6ab # main
               with:
                   vault-addr: ${{ secrets.VAULT_ADDR }}
-                  vault-role-id: ${{ secrets.VAULT_ROLE_ID }}
-                  vault-secret-id: ${{ secrets.VAULT_SECRET_ID }}
+                  vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
+                  vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
+                  vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: ${{ matrix.region }}
 
@@ -590,11 +595,12 @@ jobs:
                       secret/data/products/infrastructure-experience/ci/common SLACK_BOT_TOKEN;
 
             - name: Configure AWS CLI
-              uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@8a091988d4e36ed3c0431fdbe98c7687e9a8ff3b # main
+              uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@ffc94d10c548aa6790d55a2ae475c8861b41a6ab # main
               with:
                   vault-addr: ${{ secrets.VAULT_ADDR }}
-                  vault-role-id: ${{ secrets.VAULT_ROLE_ID }}
-                  vault-secret-id: ${{ secrets.VAULT_SECRET_ID }}
+                  vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
+                  vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
+                  vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: eu-central-1
 

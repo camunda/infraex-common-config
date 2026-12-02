@@ -58,8 +58,6 @@ jobs:
         # job is ever skipped: a skipped dependency has its own propagation
         # rules, and the Slack alert is not the place to rely on them.
         if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.sweep-tests.result == 'success') }}
-        # `azure/login` authenticates with OIDC, so this job — and only this job — needs to
-        # mint an OIDC token. Vault is reached with AppRole, which needs no extra permission.
         permissions:
             contents: read
             id-token: write
