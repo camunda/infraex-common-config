@@ -15,4 +15,13 @@
       schedule: ['at any time'],
     },
   ],
+  customManagers: [
+    {
+      customType: 'regex',
+      description: 'Update the asdf plugin commits pinned in asdf-install-tooling.',
+      managerFilePatterns: ['/^\\.github/actions/asdf-install-tooling/plugins\\.lock$/'],
+      matchStrings: ['(?<depName>\\S+) (?<packageName>https://\\S+) (?<currentValue>\\S+) (?<currentDigest>[0-9a-f]{40})'],
+      datasourceTemplate: 'git-refs',
+    },
+  ],
 }

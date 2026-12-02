@@ -17,23 +17,15 @@ awk '
   script { sub(/^              /, ""); print }
 ' "$HERE/action.yml" > "$TEST_DIR/install.sh"
 printf 'golang 1.27.2\n' > "$TEST_DIR/.tool-versions"
+PIN=a75b761963d8e6eda1a185c73476da8a75b8d300
+PLUGIN_URL=https://github.com/asdf-community/asdf-golang
+PLUGINS_LOCK="$TEST_DIR/plugins.lock"
+ASDF_DATA_DIR="$TEST_DIR/asdf"
+export PIN PLUGIN_URL PLUGINS_LOCK ASDF_DATA_DIR
 
 # shellcheck disable=SC2329 # install.sh calls it through export -f
 asdf() {
-  if [ "$*" = 'plugin update --all' ]; then
-    local update_attempt
-    update_attempt=$(($(wc -l < "$TEST_DIR/update_attempts") + 1))
-    echo "$update_attempt" >> "$TEST_DIR/update_attempts"
-    if [ "$update_attempt" -lt "$UPDATE_SUCCESS_ON" ]; then
-      echo "fatal: unable to access 'https://github.com/asdf-community/asdf-golang.git/': Could not resolve host: github.com" >&2
-      return 128
-    fi
-    return 0
-  fi
-  if [ "$1" != install ]; then
-    [ "$*" != 'plugin list' ] || echo golang
-    return 0
-  fi
+  [ "$1" = install ] || return 0
   local attempt
   attempt=$(($(wc -l < "$TEST_DIR/attempts") + 1))
   echo "$attempt" >> "$TEST_DIR/attempts"
@@ -47,13 +39,43 @@ asdf() {
   fi
 }
 # shellcheck disable=SC2329 # install.sh calls it through export -f
+git() {
+  local dir="$ASDF_DATA_DIR/plugins/golang"
+  case "$*" in
+    "-C $dir rev-parse HEAD")
+      [ -f "$TEST_DIR/head" ] && cat "$TEST_DIR/head"
+      ;;
+    "clone --quiet --no-checkout $PLUGIN_URL $dir")
+      local clone_attempt
+      clone_attempt=$(($(wc -l < "$TEST_DIR/clone_attempts") + 1))
+      echo "$clone_attempt" >> "$TEST_DIR/clone_attempts"
+      if [ "$clone_attempt" -lt "$CLONE_SUCCESS_ON" ]; then
+        echo "fatal: unable to access '$PLUGIN_URL/': Could not resolve host: github.com" >&2
+        return 128
+      fi
+      mkdir -p "$dir"
+      ;;
+    "-C $dir checkout --quiet --detach $PIN")
+      echo "$PIN" >> "$TEST_DIR/checkouts"
+      ;;
+    *)
+      echo "unexpected: git $*" >&2
+      return 99
+      ;;
+  esac
+}
+# shellcheck disable=SC2329 # install.sh calls it through export -f
 timeout() {
-  if [ "$*" = '--kill-after=30s 5m asdf plugin update --all' ]; then
-    echo "$*" >> "$TEST_DIR/update_timeouts"
-    asdf plugin update --all
-    return
-  fi
-  [ "$*" = '--kill-after=30s 15m asdf install' ] || return 99
+  case "$*" in
+    '--kill-after=30s 5m git clone '*)
+      echo "$*" >> "$TEST_DIR/clone_timeouts"
+      shift 2
+      "$@"
+      return
+      ;;
+    '--kill-after=30s 15m asdf install') ;;
+    *) return 99 ;;
+  esac
   echo "$*" >> "$TEST_DIR/timeouts"
   if [ "$TEST_MODE" = hang ]; then
     # Real process-group termination, with shorter durations only for the test.
@@ -64,19 +86,28 @@ timeout() {
 }
 # shellcheck disable=SC2329 # install.sh calls it through export -f
 sleep() { echo "$1" >> "$TEST_DIR/delays"; }
-export -f asdf timeout sleep
+export -f asdf git timeout sleep
+
+run_install() {
+  local name
+  for name in attempts timeouts delays clone_attempts clone_timeouts checkouts; do
+    : > "$TEST_DIR/$name"
+  done
+  rm -rf "$ASDF_DATA_DIR" "$TEST_DIR/head"
+  [ -z "${1:-}" ] || echo "$1" > "$TEST_DIR/head"
+  status=0
+  INPUTS_TOOL_VERSIONS_FILES="$TEST_DIR/.tool-versions" bash "$TEST_DIR/install.sh" > "$TEST_DIR/output" 2>&1 || status=$?
+}
+count() { wc -l < "$TEST_DIR/$1" | tr -d ' '; }
+
+printf 'golang %s master %s\n' "$PLUGIN_URL" "$PIN" > "$PLUGINS_LOCK"
 
 check() {
-  local name="$1" expected_status="$2" expected_attempts="$3" expected_delays="$4" status=0
-  : > "$TEST_DIR/attempts"
-  : > "$TEST_DIR/timeouts"
-  : > "$TEST_DIR/delays"
-  : > "$TEST_DIR/update_attempts"
-  : > "$TEST_DIR/update_timeouts"
-  INPUTS_TOOL_VERSIONS_FILES="$TEST_DIR/.tool-versions" bash "$TEST_DIR/install.sh" > "$TEST_DIR/output" 2>&1 || status=$?
+  local name="$1" expected_status="$2" expected_attempts="$3" expected_delays="$4"
+  run_install
   [ "$status" -eq "$expected_status" ]
-  [ "$(wc -l < "$TEST_DIR/attempts" | tr -d ' ')" -eq "$expected_attempts" ]
-  [ "$(wc -l < "$TEST_DIR/timeouts" | tr -d ' ')" -eq "$expected_attempts" ]
+  [ "$(count attempts)" -eq "$expected_attempts" ]
+  [ "$(count timeouts)" -eq "$expected_attempts" ]
   [ "$(tr '\n' ' ' < "$TEST_DIR/delays")" = "$expected_delays" ]
   if [ "$expected_status" -ne 0 ]; then
     grep -q '::error::asdf install failed or timed out on three attempts' "$TEST_DIR/output"
@@ -91,39 +122,59 @@ check() {
   echo "PASS: $name (exit $status, $expected_attempts attempts)"
 }
 
-export TEST_MODE=normal SUCCESS_ON=1 UPDATE_SUCCESS_ON=1
+export TEST_MODE=normal SUCCESS_ON=1 CLONE_SUCCESS_ON=1
 check 'first-attempt success' 0 1 ''
-[ "$(wc -l < "$TEST_DIR/update_attempts" | tr -d ' ')" -eq 1 ]
-[ "$(wc -l < "$TEST_DIR/update_timeouts" | tr -d ' ')" -eq 1 ]
+[ "$(count clone_attempts)" -eq 1 ]
+[ "$(count clone_timeouts)" -eq 1 ]
+[ "$(cat "$TEST_DIR/checkouts")" = "$PIN" ]
 
-# asdf plugin update --all: retried and bounded like asdf install.
-check_update() {
-  local name="$1" expected_status="$2" expected_updates="$3" expected_delays="$4" expected_installs="$5" status=0
-  : > "$TEST_DIR/attempts"
-  : > "$TEST_DIR/timeouts"
-  : > "$TEST_DIR/delays"
-  : > "$TEST_DIR/update_attempts"
-  : > "$TEST_DIR/update_timeouts"
-  INPUTS_TOOL_VERSIONS_FILES="$TEST_DIR/.tool-versions" bash "$TEST_DIR/install.sh" > "$TEST_DIR/output" 2>&1 || status=$?
+check_clone() {
+  local name="$1" expected_status="$2" expected_clones="$3" expected_delays="$4" expected_installs="$5"
+  run_install
   [ "$status" -eq "$expected_status" ]
-  [ "$(wc -l < "$TEST_DIR/update_attempts" | tr -d ' ')" -eq "$expected_updates" ]
-  [ "$(wc -l < "$TEST_DIR/update_timeouts" | tr -d ' ')" -eq "$expected_updates" ]
-  [ "$(wc -l < "$TEST_DIR/attempts" | tr -d ' ')" -eq "$expected_installs" ]
+  [ "$(count clone_attempts)" -eq "$expected_clones" ]
+  [ "$(count clone_timeouts)" -eq "$expected_clones" ]
+  [ "$(count attempts)" -eq "$expected_installs" ]
   [ "$(tr '\n' ' ' < "$TEST_DIR/delays")" = "$expected_delays" ]
   if [ "$expected_status" -ne 0 ]; then
-    grep -q '::error::asdf plugin update failed or timed out on three attempts' "$TEST_DIR/output"
+    grep -q '::error::Cloning asdf plugin golang failed or timed out on three attempts' "$TEST_DIR/output"
+    [ "$(count checkouts)" -eq 0 ]
   else
-    grep -q '::warning::asdf plugin update failed or timed out (attempt 1/3' "$TEST_DIR/output"
+    grep -q '::warning::Cloning asdf plugin golang failed or timed out (attempt 1/3' "$TEST_DIR/output"
+    [ "$(cat "$TEST_DIR/checkouts")" = "$PIN" ]
   fi
-  echo "PASS: $name (exit $status, $expected_updates update attempts)"
+  echo "PASS: $name (exit $status, $expected_clones clone attempts)"
 }
-export UPDATE_SUCCESS_ON=2
-check_update 'plugin update: one transient failure' 0 2 '10 ' 1
-export UPDATE_SUCCESS_ON=3
-check_update 'plugin update: two transient failures' 0 3 '10 30 ' 1
-export UPDATE_SUCCESS_ON=4
-check_update 'plugin update: persistent failure stops before install' 128 3 '10 30 ' 0
-export UPDATE_SUCCESS_ON=1
+export CLONE_SUCCESS_ON=2
+check_clone 'plugin clone: one transient failure' 0 2 '10 ' 1
+export CLONE_SUCCESS_ON=3
+check_clone 'plugin clone: two transient failures' 0 3 '10 30 ' 1
+export CLONE_SUCCESS_ON=4
+check_clone 'plugin clone: persistent failure stops before install' 128 3 '10 30 ' 0
+export CLONE_SUCCESS_ON=1
+
+run_install "$PIN"
+[ "$status" -eq 0 ]
+[ "$(count clone_attempts)" -eq 0 ]
+[ "$(count attempts)" -eq 1 ]
+grep -q "Plugin golang already at $PIN" "$TEST_DIR/output"
+echo 'PASS: plugin already at the pinned commit is not cloned again'
+
+run_install 0000000000000000000000000000000000000000
+[ "$status" -eq 0 ]
+[ "$(count clone_attempts)" -eq 1 ]
+[ "$(cat "$TEST_DIR/checkouts")" = "$PIN" ]
+echo 'PASS: plugin at another commit is cloned again at the pinned commit'
+
+printf 'python https://github.com/danhper/asdf-python master %s\n' "$PIN" > "$PLUGINS_LOCK"
+run_install
+[ "$status" -eq 1 ]
+[ "$(count clone_attempts)" -eq 0 ]
+[ "$(count attempts)" -eq 0 ]
+grep -q "::error::asdf plugin golang has no pinned commit in $PLUGINS_LOCK" "$TEST_DIR/output"
+echo 'PASS: a plugin without a pin stops before any clone or install'
+printf 'golang %s master %s\n' "$PLUGIN_URL" "$PIN" > "$PLUGINS_LOCK"
+
 export SUCCESS_ON=2
 check 'one transient failure' 0 2 '10 '
 export SUCCESS_ON=3
@@ -134,7 +185,7 @@ export TEST_MODE=hang
 check 'stalled process ignoring TERM is killed and retries stay bounded' 137 3 '10 30 '
 
 # verify-tools.sh: a restored toolchain missing one pinned version must be reported.
-unset -f asdf timeout sleep
+unset -f asdf git timeout sleep
 mkdir -p "$TEST_DIR/bin" "$TEST_DIR/data/installs/python/3.14.8"
 cat > "$TEST_DIR/bin/asdf" <<'FAKE'
 #!/usr/bin/env bash
