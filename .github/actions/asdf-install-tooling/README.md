@@ -11,8 +11,10 @@ This action will:
   - Install the required tool versions using asdf
   - Cache the installed tools
 
-plugins.lock has one line for each plugin: name, repository, branch and commit. A plugin that
-is not in the file stops the job. Renovate moves each commit to the head of its branch.
+plugins.lock has one line for each plugin: name, repository, branch and commit. On every run,
+also after a full cache hit, the action removes the plugins that no .tool-versions file names
+and checks out each named plugin at its pinned commit. A plugin that is not in the file stops
+the job. Renovate moves each commit to the head of its branch.
 
 
 ## Inputs

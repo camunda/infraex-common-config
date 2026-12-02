@@ -7,6 +7,7 @@ eksctl https://github.com/elementalvoid/asdf-eksctl master 6c2266d4feb19e52544be
 git-cliff https://github.com/jylenhof/asdf-git-cliff main 4848b35e0c35e247c1945d88781ec4ecce94f5c7
 golang https://github.com/asdf-community/asdf-golang master a75b761963d8e6eda1a185c73476da8a75b8d300
 golangci-lint https://github.com/hypnoglow/asdf-golangci-lint master f02f2ee73bd6d1bc4d69d6aad583cf05879fc9ea
+goreleaser https://github.com/kforsthoevel/asdf-goreleaser main c64243e5a37b9c2acd7efc8d2e80d47cd13c2f7b
 grpcurl https://github.com/asdf-community/asdf-grpcurl master 477d3fa26a42fc5e34376c5a55316337785eb72c
 helm https://github.com/Antiarchitect/asdf-helm master 3a6dcbba19ca2a7c4bd7c43eb0e2a35736e6bce7
 helm-cr https://github.com/Antiarchitect/asdf-helm-cr master 393499f956001952d18d6072fe9cd18fb255c656
@@ -20,6 +21,7 @@ mkcert https://github.com/salasrod/asdf-mkcert master 8287d3c115b6c681592f44b206
 nodejs https://github.com/asdf-vm/asdf-nodejs master 779c8dc84b3bdab38c2c80622d315c2c3267f74b
 oc https://github.com/sqtran/asdf-oc master 4be8257cfcdde2589e39e0218e382309704f8e39
 oras https://github.com/bodgit/asdf-oras main 3c96c5101b56320972a0c2b5b1a058ecb2cbb7a4
+pnpm https://github.com/jonathanmorley/asdf-pnpm master 34bb74c0b9bb66f5d14f8ae7ad38777c81bb3da5
 pre-commit https://github.com/jonathanmorley/asdf-pre-commit master 26bfc420d6009f700514d6218cc28947d1c3aad9
 python https://github.com/danhper/asdf-python master abc2a03863e4d569b4f9de0d0efc1a88d96c2c12
 ripgrep https://gitlab.com/wt0f/asdf-ripgrep master 738a361f28c8070f200b3944da8c783f4cae304e
@@ -31,4 +33,5 @@ tflint https://github.com/skyzyx/asdf-tflint master 37e7eb9b758bbe77319ee312fc37
 tfsec https://github.com/woneill/asdf-tfsec main 1ecdc178a2903837a6b751f8de477b88a873130f
 vault https://github.com/asdf-community/asdf-hashicorp master d2557f97752761eecb50f63cd31b64c236d23089
 yamllint https://github.com/ericcornelissen/asdf-yamllint main 9ddb86294ddde710be5906e56fd120a5d37123e3
+yarn https://github.com/twuni/asdf-yarn main 376c5407ef22c82fa56e4bd9f6a9108354063acb
 yq https://github.com/sudermanjr/asdf-yq master 772992f66c49fe681b1cd02d14e8166930472bf1

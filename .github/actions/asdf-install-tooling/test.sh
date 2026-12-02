@@ -9,19 +9,24 @@ TEST_DIR="$(mktemp -d "$ROOT/debug/asdf-retry.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
 export TEST_DIR
 
-# Exercise the actual action step, not a copy of the retry loop.
-awk '
-  /id: tools-plugins-install/ { step = 1 }
-  step && /run: \|/ { script = 1; next }
-  script && /^          env:/ { exit }
-  script { sub(/^              /, ""); print }
-' "$HERE/action.yml" > "$TEST_DIR/install.sh"
+# Exercise the actual action steps, not a copy of the retry loops.
+extract_step() {
+  awk -v id="id: $1" '
+    index($0, id) { step = 1 }
+    step && /run: \|/ { script = 1; next }
+    script && /^          env:/ { exit }
+    script { sub(/^              /, ""); print }
+  ' "$HERE/action.yml" > "$TEST_DIR/$2"
+}
+extract_step plugins-pin pin.sh
+extract_step tools-plugins-install install.sh
 printf 'golang 1.27.2\n' > "$TEST_DIR/.tool-versions"
 PIN=a75b761963d8e6eda1a185c73476da8a75b8d300
 PLUGIN_URL=https://github.com/asdf-community/asdf-golang
 PLUGINS_LOCK="$TEST_DIR/plugins.lock"
 ASDF_DATA_DIR="$TEST_DIR/asdf"
-export PIN PLUGIN_URL PLUGINS_LOCK ASDF_DATA_DIR
+INPUTS_TOOL_VERSIONS_FILES="$TEST_DIR/.tool-versions"
+export PIN PLUGIN_URL PLUGINS_LOCK ASDF_DATA_DIR INPUTS_TOOL_VERSIONS_FILES
 
 # shellcheck disable=SC2329 # install.sh calls it through export -f
 asdf() {
@@ -95,8 +100,9 @@ run_install() {
   done
   rm -rf "$ASDF_DATA_DIR" "$TEST_DIR/head"
   [ -z "${1:-}" ] || echo "$1" > "$TEST_DIR/head"
+  [ -z "${EXTRA_PLUGIN:-}" ] || mkdir -p "$ASDF_DATA_DIR/plugins/$EXTRA_PLUGIN"
   status=0
-  INPUTS_TOOL_VERSIONS_FILES="$TEST_DIR/.tool-versions" bash "$TEST_DIR/install.sh" > "$TEST_DIR/output" 2>&1 || status=$?
+  { bash "$TEST_DIR/pin.sh" && bash "$TEST_DIR/install.sh"; } > "$TEST_DIR/output" 2>&1 || status=$?
 }
 count() { wc -l < "$TEST_DIR/$1" | tr -d ' '; }
 
@@ -165,6 +171,13 @@ run_install 0000000000000000000000000000000000000000
 [ "$(count clone_attempts)" -eq 1 ]
 [ "$(cat "$TEST_DIR/checkouts")" = "$PIN" ]
 echo 'PASS: plugin at another commit is cloned again at the pinned commit'
+
+EXTRA_PLUGIN=stale run_install
+[ "$status" -eq 0 ]
+[ ! -e "$ASDF_DATA_DIR/plugins/stale" ]
+[ -d "$ASDF_DATA_DIR/plugins/golang" ]
+grep -q 'Removing asdf plugin stale, which no .tool-versions file names' "$TEST_DIR/output"
+echo 'PASS: a restored plugin that no .tool-versions file names is removed'
 
 printf 'python https://github.com/danhper/asdf-python master %s\n' "$PIN" > "$PLUGINS_LOCK"
 run_install

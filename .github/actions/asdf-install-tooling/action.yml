@@ -10,8 +10,10 @@ description: |
       - Install the required tool versions using asdf
       - Cache the installed tools
 
-    plugins.lock has one line for each plugin: name, repository, branch and commit. A plugin that
-    is not in the file stops the job. Renovate moves each commit to the head of its branch.
+    plugins.lock has one line for each plugin: name, repository, branch and commit. On every run,
+    also after a full cache hit, the action removes the plugins that no .tool-versions file names
+    and checks out each named plugin at its pinned commit. A plugin that is not in the file stops
+    the job. Renovate moves each commit to the head of its branch.
 
 
 inputs:
@@ -229,7 +231,70 @@ runs:
               echo "$HOME/.local/bin" | tee -a "$GITHUB_PATH"
               echo "${ASDF_DATA_DIR:-$HOME/.asdf}/shims" | tee -a "$GITHUB_PATH"
 
-        - name: Install asdf plugins and tools from .tool-versions
+        - name: Pin asdf plugins to plugins.lock
+          id: plugins-pin
+          shell: bash
+          run: |
+              set -euxo pipefail
+
+              required_plugins=()
+              IFS=',' read -r -a tool_versions_files <<< "${INPUTS_TOOL_VERSIONS_FILES}"
+              for tool_file in "${tool_versions_files[@]}"; do
+                if [ ! -f "$tool_file" ]; then
+                  echo "Error: ${tool_file} not found, please check your inputs."
+                  exit 1
+                fi
+                mapfile -t -O "${#required_plugins[@]}" required_plugins < <(awk '!/^#/ && NF {print $1}' "$tool_file")
+              done
+
+              plugins_root="${ASDF_DATA_DIR:-$HOME/.asdf}/plugins"
+              for plugin_dir in "$plugins_root"/*; do
+                [ -d "$plugin_dir" ] || continue
+                case " ${required_plugins[*]} " in
+                  *" $(basename "$plugin_dir") "*) ;;
+                  *)
+                    echo "Removing asdf plugin $(basename "$plugin_dir"), which no .tool-versions file names"
+                    rm -rf "$plugin_dir"
+                    ;;
+                esac
+              done
+
+              echo "Pinning asdf plugins to the commits in ${PLUGINS_LOCK}"
+              for plugin in "${required_plugins[@]}"; do
+                url=""
+                commit=""
+                read -r url commit < <(awk -v name="$plugin" '$1 == name {print $2, $4; exit}' "$PLUGINS_LOCK") || true
+                if [ -z "$commit" ]; then
+                  echo "::error::asdf plugin ${plugin} has no pinned commit in ${PLUGINS_LOCK}."
+                  exit 1
+                fi
+                plugin_dir="${plugins_root}/${plugin}"
+                if [ "$(git -C "$plugin_dir" rev-parse HEAD 2>/dev/null || true)" = "$commit" ]; then
+                  echo "Plugin ${plugin} already at ${commit}"
+                  continue
+                fi
+                for attempt in 1 2 3; do
+                  rm -rf "$plugin_dir"
+                  if timeout --kill-after=30s 5m git clone --quiet --no-checkout "$url" "$plugin_dir" \
+                    && git -C "$plugin_dir" checkout --quiet --detach "$commit"; then
+                    break
+                  else
+                    clone_status=$?
+                  fi
+                  if [ "$attempt" -eq 3 ]; then
+                    echo "::error::Cloning asdf plugin ${plugin} failed or timed out on three attempts (exit ${clone_status})."
+                    exit "$clone_status"
+                  fi
+                  retry_delay=$((10 * 3 ** (attempt - 1)))
+                  echo "::warning::Cloning asdf plugin ${plugin} failed or timed out (attempt ${attempt}/3, exit ${clone_status}), retrying in ${retry_delay}s."
+                  sleep "$retry_delay"
+                done
+              done
+          env:
+              INPUTS_TOOL_VERSIONS_FILES: ${{ inputs.tool_versions_files }}
+              PLUGINS_LOCK: ${{ github.action_path }}/plugins.lock
+
+        - name: Install tools from .tool-versions
           id: tools-plugins-install
           if: ${{ inputs.cache == 'false' || steps.verify-restored.outputs.complete != 'true' }}
           shell: bash
@@ -245,39 +310,6 @@ runs:
                   tool_file_file=$(basename "$tool_file")
                   echo "Changing directory to $tool_file_dir"
                   cd "$tool_file_dir" || { echo "Failed to change directory to $tool_file_dir"; exit 1; }
-
-                  echo "Installing asdf plugins from ${tool_file_file} at the commits pinned in ${PLUGINS_LOCK}"
-
-                  for plugin in $(awk '!/^#/ && NF {print $1}' "$tool_file_file"); do
-                    url=""
-                    commit=""
-                    read -r url commit < <(awk -v name="$plugin" '$1 == name {print $2, $4; exit}' "$PLUGINS_LOCK") || true
-                    if [ -z "$commit" ]; then
-                      echo "::error::asdf plugin ${plugin} has no pinned commit in ${PLUGINS_LOCK}."
-                      exit 1
-                    fi
-                    plugin_dir="${ASDF_DATA_DIR:-$HOME/.asdf}/plugins/${plugin}"
-                    if [ "$(git -C "$plugin_dir" rev-parse HEAD 2>/dev/null || true)" = "$commit" ]; then
-                      echo "Plugin ${plugin} already at ${commit}"
-                      continue
-                    fi
-                    for attempt in 1 2 3; do
-                      rm -rf "$plugin_dir"
-                      if timeout --kill-after=30s 5m git clone --quiet --no-checkout "$url" "$plugin_dir" \
-                        && git -C "$plugin_dir" checkout --quiet --detach "$commit"; then
-                        break
-                      else
-                        clone_status=$?
-                      fi
-                      if [ "$attempt" -eq 3 ]; then
-                        echo "::error::Cloning asdf plugin ${plugin} failed or timed out on three attempts (exit ${clone_status})."
-                        exit "$clone_status"
-                      fi
-                      retry_delay=$((10 * 3 ** (attempt - 1)))
-                      echo "::warning::Cloning asdf plugin ${plugin} failed or timed out (attempt ${attempt}/3, exit ${clone_status}), retrying in ${retry_delay}s."
-                      sleep "$retry_delay"
-                    done
-                  done
 
                   # Install the tools specified in the current .tool-versions file
                   # A cold install including Python takes about seven minutes. Allow headroom,
@@ -307,7 +339,6 @@ runs:
           env:
               ASDF_PYTHON_EXTRA_CONFIGURE_OPTIONS: --with-lzma
               INPUTS_TOOL_VERSIONS_FILES: ${{ inputs.tool_versions_files }}
-              PLUGINS_LOCK: ${{ github.action_path }}/plugins.lock
 
         # Runs before the save step, so a toolchain that fails here is never cached.
         - name: Verify installed tools match .tool-versions
