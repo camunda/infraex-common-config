@@ -88,7 +88,7 @@ jobs:
                   echo "CLEANUP_OLDER_THAN_BY_REGION=$CLEANUP_OLDER_THAN_BY_REGION" | tee -a "$GITHUB_ENV"
 
             - name: Configure AWS CLI
-              uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@299983d0650cc51edffe64c065ee0965c6c0872b # main
+              uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@ffc94d10c548aa6790d55a2ae475c8861b41a6ab # main
               with:
                   vault-addr: ${{ secrets.VAULT_ADDR }}
                   vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
@@ -218,7 +218,7 @@ jobs:
                       secret/data/products/infrastructure-experience/ci/common AWS_SECRET_KEY;
             - name: Configure AWS CLI
               if: ${{ env.should_run == 'true' }}
-              uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@299983d0650cc51edffe64c065ee0965c6c0872b # main
+              uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@ffc94d10c548aa6790d55a2ae475c8861b41a6ab # main
               with:
                   vault-addr: ${{ secrets.VAULT_ADDR }}
                   vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
