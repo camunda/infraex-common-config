@@ -23,7 +23,7 @@ repos:
             args: [--no-progress, --no-config, --min-severity=high]
 
     - repo: https://github.com/koalaman/shellcheck-precommit
-      rev: v0.11.0
+      rev: v0.12.0
       hooks:
           - id: shellcheck
             args: [--norc, --external-sources, --exclude=SC1091]
