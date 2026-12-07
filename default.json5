@@ -399,6 +399,33 @@
       ],
       versioning: 'regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(-(?<compatibility>debian-\\d+)-r(?<build>\\d+))?$',
     },
+    {
+      description: 'Pause HashiCorp updates while the release key compromise is unconfirmed',
+      matchPackageNames: [
+        'hashicorp/**',
+      ],
+      enabled: false,
+    },
+    {
+      description: 'Pause HashiCorp Helm chart updates while the release key compromise is unconfirmed',
+      matchDatasources: [
+        'helm',
+      ],
+      matchRegistryUrls: [
+        'https://helm.releases.hashicorp.com',
+      ],
+      enabled: false,
+    },
+    {
+      description: 'Pause Terraform lock file maintenance while the HashiCorp release key compromise is unconfirmed',
+      matchManagers: [
+        'terraform',
+      ],
+      matchUpdateTypes: [
+        'lockFileMaintenance',
+      ],
+      enabled: false,
+    },
   ],
   'customDatasources': {
     'rosa-camunda': {
