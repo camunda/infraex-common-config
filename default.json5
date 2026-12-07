@@ -399,16 +399,7 @@
       ],
       versioning: 'regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(-(?<compatibility>debian-\\d+)-r(?<build>\\d+))?$',
     },
-    // HashiCorp hold. Keep this block last so it wins over every rule above, and
-    // over the rules of the repositories that extend this preset.
-    // Lift only when HashiCorp has confirmed the release key rotation AND the SMX
-    // team has explicitly approved removing it. Not on a date.
-    // https://www.aikido.dev/blog/stolen-hashicorp-release-keys-users-at-risk
     {
-      // Matches `packageName`, which carries the `hashicorp/` owner for Terraform
-      // providers (`hashicorp/aws`), Terraform Registry modules, GitHub Actions
-      // (`hashicorp/vault-action`, `hashicorp/setup-terraform`), Docker images
-      // (`hashicorp/terraform`) and the `.tool-versions` entries `terraform` and `vault`.
       description: 'Pause HashiCorp updates while the release key compromise is unconfirmed',
       matchPackageNames: [
         'hashicorp/**',
@@ -416,7 +407,6 @@
       enabled: false,
     },
     {
-      // HashiCorp Helm charts (e.g. `vault`) carry no `hashicorp/` prefix in their name.
       description: 'Pause HashiCorp Helm chart updates while the release key compromise is unconfirmed',
       matchDatasources: [
         'helm',
@@ -427,9 +417,6 @@
       enabled: false,
     },
     {
-      // `lockFileMaintenance` re-resolves every provider in `.terraform.lock.hcl`, and
-      // Renovate cannot restrict it to non-HashiCorp providers, so the whole Terraform
-      // lock file refresh pauses. Other managers keep their lock file maintenance.
       description: 'Pause Terraform lock file maintenance while the HashiCorp release key compromise is unconfirmed',
       matchManagers: [
         'terraform',
