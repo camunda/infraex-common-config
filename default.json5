@@ -179,6 +179,21 @@
       ],
     },
     {
+      matchDepNames: [
+        'go',
+        'golang',
+        'node',
+        'python',
+      ],
+      matchDatasources: [
+        'docker',
+        'github-tags',
+        'golang-version',
+        'node-version',
+      ],
+      separateMinorPatch: true,
+    },
+    {
       isVulnerabilityAlert: true,
       matchUpdateTypes: [
         'patch',
