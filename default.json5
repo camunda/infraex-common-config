@@ -403,6 +403,7 @@
       description: 'Pause HashiCorp updates while the release key compromise is unconfirmed',
       matchPackageNames: [
         'hashicorp/**',
+        '**/hashicorp/**',
       ],
       enabled: false,
     },
