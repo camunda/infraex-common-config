@@ -179,6 +179,71 @@
       ],
     },
     {
+      isVulnerabilityAlert: true,
+      matchUpdateTypes: [
+        'patch',
+      ],
+      matchDepNames: [
+        'go',
+        'golang',
+        'node',
+        'python',
+      ],
+      matchDatasources: [
+        'docker',
+        'github-tags',
+        'golang-version',
+        'node-version',
+      ],
+      schedule: [],
+      minimumReleaseAge: null,
+      prPriority: 10,
+      addLabels: [
+        'security',
+      ],
+    },
+    {
+      groupName: 'go-runtime',
+      matchUpdateTypes: [
+        'patch',
+      ],
+      matchDepNames: [
+        'go',
+        'golang',
+      ],
+      matchDatasources: [
+        'docker',
+        'github-tags',
+        'golang-version',
+      ],
+    },
+    {
+      groupName: 'node-runtime',
+      matchUpdateTypes: [
+        'patch',
+      ],
+      matchDepNames: [
+        'node',
+      ],
+      matchDatasources: [
+        'docker',
+        'node-version',
+      ],
+    },
+    {
+      groupName: 'python-runtime',
+      matchUpdateTypes: [
+        'patch',
+      ],
+      matchDepNames: [
+        'python',
+      ],
+      matchDatasources: [
+        'docker',
+        'github-tags',
+      ],
+    },
+    {
       matchPackageNames: [
         'camunda-platform',
       ],

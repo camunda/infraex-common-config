@@ -15,6 +15,17 @@ Create a file `.github/renovate.json5`:
 }
 ```
 
+### Runtime patches
+
+Patch releases of Go, Node.js and Python open one PR per runtime: `go-runtime`, `node-runtime` and
+`python-runtime`. Each PR covers the asdf `.tool-versions` pin, the `go` directive of `go.mod` and
+the `golang`, `node` and `python` images. The preset marks these updates as vulnerability alerts
+(`isVulnerabilityAlert`), as Renovate's own `security:php2shell` preset does for PHP. They get no
+schedule, no minimum release age, the label `security`, and the separate limit budget of
+vulnerability alerts. These runtimes publish no advisories that Renovate can read, so Renovate
+cannot tell a security patch from another patch, and every patch takes this path. A repository rule
+that sets `minimumReleaseAge` for one of these dependencies overrides it.
+
 ### Version Annotations
 
 The preset ships a custom manager that updates versions written anywhere -- shell scripts,
