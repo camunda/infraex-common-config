@@ -73,6 +73,30 @@
       enabled: false,
     },
     {
+      matchDatasources: [
+        'docker',
+      ],
+      matchUpdateTypes: [
+        'major',
+        'minor',
+        'patch',
+        'digest',
+      ],
+      minimumReleaseAge: '7 days',
+    },
+    {
+      matchDatasources: [
+        'docker',
+      ],
+      matchPackageNames: [
+        'camunda/**',
+        'docker.io/camunda/**',
+        'ghcr.io/camunda/**',
+        'registry.camunda.cloud/**',
+      ],
+      minimumReleaseAge: null,
+    },
+    {
       description: 'Only update major versions on Fridays outside of business hours.',
       matchUpdateTypes: [
         'major',
