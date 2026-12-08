@@ -403,6 +403,16 @@
       description: 'Pause HashiCorp updates while the release key compromise is unconfirmed',
       matchPackageNames: [
         'hashicorp/**',
+      ],
+      enabled: false,
+    },
+    {
+      // Docker keeps the registry in packageName (docker.io/hashicorp/...); scoped to docker so Go modules github.com/hashicorp/* stay enabled.
+      description: 'Pause registry-prefixed HashiCorp Docker images while the release key compromise is unconfirmed',
+      matchDatasources: [
+        'docker',
+      ],
+      matchPackageNames: [
         '**/hashicorp/**',
       ],
       enabled: false,
