@@ -19,11 +19,14 @@ Create a file `.github/renovate.json5`:
 
 Renovate opens an update of a container image, or of a chart in an OCI registry, 7 days after its
 release (`minimumReleaseAge`), as the SMX Security Risk Map asks for images that Camunda does not
-build. Camunda images (`camunda/*`, `ghcr.io/camunda/*`, `registry.camunda.cloud/*`) and advisory
-fixes (vulnerability alerts) have no delay. Only Docker Hub gives Renovate a release timestamp.
-Renovate holds an update from another registry, for example `quay.io`, `ghcr.io` or
-`docker.elastic.co`, and lists it under "Pending Status Checks" on the Dependency Dashboard. A person
-releases it there after checking its release date.
+build. Camunda images (`camunda/*`, `ghcr.io/camunda/*`, `registry.camunda.cloud/*` except
+`registry.camunda.cloud/vendor-ee/*`) and advisory fixes (vulnerability alerts) have no delay.
+
+Only Docker Hub gives Renovate a release timestamp. An update from another registry, for example
+`quay.io`, `ghcr.io` or `docker.elastic.co`, and an update from the Bitnami Premium feeds
+(`custom.bitnami-*`) waits under "Pending Approval" on the Dependency Dashboard. A person checks its
+release date and ticks its box there when it is at least 7 days old. Renovate then opens the PR, and
+the PR goes through the usual checks.
 
 ### Version Annotations
 
