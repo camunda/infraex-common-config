@@ -245,6 +245,16 @@ each `rev` and image in `baseline/.pre-commit-config.yaml`. The job `baseline` i
 and Go from the caller's `.tool-versions`. The caller must pin `pre-commit` there, or the job fails.
 Without a `golang` pin, the job uses the newest `go.mod` version as the Go toolchain.
 
+## Dependency review
+
+The job `dependency review` of [`lint-global.yml`](.github/workflows/lint-global.yml) runs
+[`actions/dependency-review-action`](https://github.com/actions/dependency-review-action) on pull
+requests and merge groups. It compares the dependency graph of the base and the head, and fails
+when the change adds a dependency version with a known vulnerability of severity `high` or
+`critical`. It does not check out the caller and needs only `contents: read`. On a push or a manual
+run, the job is skipped. A private or internal caller needs GitHub Advanced Security, or the
+action cannot read the dependency graph.
+
 ## CI trust boundary
 
 A job that runs repository-supplied code must not hold a GitHub write credential.
