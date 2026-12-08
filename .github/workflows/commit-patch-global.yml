@@ -196,7 +196,7 @@ jobs:
                   fi
 
                   if grep -qE '^(old|new) mode ' "$patch_path" \
-                     || grep -E '^new file mode ' "$patch_path" | grep -qv ' 100644$'; then
+                     || grep -qv ' 100644$' < <(grep -E '^new file mode ' "$patch_path"); then
                       echo "::error::The patch changes file modes, which the commit step would flatten to 100644."
                       exit 1
                   fi
@@ -204,7 +204,7 @@ jobs:
                   # `cut -f3-` keeps the whole path field, so a rename with either side matching
                   # is caught too.
                   if [ -n "$REFUSE_PATHS" ] \
-                     && printf '%s\n' "$numstat" | cut -f3- | grep -qE "$REFUSE_PATHS"; then
+                     && grep -qE "$REFUSE_PATHS" < <(printf '%s\n' "$numstat" | cut -f3-); then
                       echo "::error::The patch touches paths this job is not allowed to write (${REFUSE_PATHS})."
                       echo "::error::Inspect the pull request: this is a broken job, or branch code writing where it should not."
                       exit 1

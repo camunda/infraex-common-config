@@ -62,4 +62,5 @@ jobs:
                   done
                   cd .github/actions/asdf-install-tooling/tests
                   [ "$(jq --version)" = "jq-1.7.1" ]
-                  shellcheck --version | grep -q '^version: 0.11.0$'
+                  shellcheck_version=$(shellcheck --version)
+                  grep -q '^version: 0.12.0$' <<< "$shellcheck_version"
