@@ -21,13 +21,14 @@ Patch releases of Go, Node.js and Python open one PR per runtime: `go-runtime`, 
 `python-runtime`. Each PR covers the asdf `.tool-versions` pin, the `go` directive of `go.mod` and
 the `golang`, `node` and `python` images. The preset marks these updates as vulnerability alerts
 (`isVulnerabilityAlert`), as Renovate's own `security:php2shell` preset does for PHP. They get no
-schedule, no minimum release age, the label `security`, and the separate limit budget of
-vulnerability alerts. Patch and minor updates of these dependencies are separate updates
+schedule, no minimum release age, immediate PR creation, the label `security`, and the
+separate limit budget of vulnerability alerts. Patch and minor updates of these dependencies are separate updates
 (`separateMinorPatch`), so a patch stays in this path when a newer minor exists. Renovate has no
 advisories for these pins, except for the `toolchain` directive of `go.mod`, which OSV covers as
 `stdlib` when a repository sets `osvVulnerabilityAlerts`. Renovate therefore cannot tell a security
-patch from another patch, and every patch takes this path. A repository rule that sets `schedule`
-or `minimumReleaseAge` for one of these dependencies after the preset overrides it.
+patch from another patch, and every patch takes this path. A repository rule that sets `schedule`,
+`minimumReleaseAge` or `prCreation` for one of these dependencies after the preset overrides it, and
+a repository that disables these updates gets none.
 
 ### Version Annotations
 

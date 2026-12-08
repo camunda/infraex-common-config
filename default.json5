@@ -212,6 +212,7 @@
       ],
       schedule: [],
       minimumReleaseAge: null,
+      prCreation: 'immediate',
       prPriority: 10,
       addLabels: [
         'security',
