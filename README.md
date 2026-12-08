@@ -251,7 +251,7 @@ The job `dependency review` of [`lint-global.yml`](.github/workflows/lint-global
 [`actions/dependency-review-action`](https://github.com/actions/dependency-review-action) on pull
 requests and merge groups. It compares the dependency graph of the base and the head, and fails
 when the change adds a dependency version with a known vulnerability of severity `high` or
-`critical`. It does not check out the caller and needs only `contents: read`. On a push or a manual
+`critical`, in the runtime, development or unknown scope. It does not check out the caller and needs only `contents: read`. On a push or a manual
 run, the job is skipped. A private or internal caller needs GitHub Advanced Security, or the
 action cannot read the dependency graph.
 
