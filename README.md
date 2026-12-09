@@ -15,6 +15,23 @@ Create a file `.github/renovate.json5`:
 }
 ```
 
+### Image cooldown
+
+Renovate opens an update of a container image, or of a chart in an OCI registry, 7 days after its
+release (`minimumReleaseAge`), as the SMX Security Risk Map asks for images that Camunda does not
+build. Camunda images (`camunda/*`, `ghcr.io/camunda/*`, `registry.camunda.cloud/*` except
+`registry.camunda.cloud/vendor-ee/*`) and advisory fixes (vulnerability alerts) have no delay. These
+are package rules, so for image updates they replace a top-level `minimumReleaseAge` of the
+repository. A repository that needs another wait sets it in a package rule of its own.
+
+Only Docker Hub gives Renovate a release timestamp. An update from another registry, for example
+`quay.io`, `ghcr.io` or `docker.elastic.co`, and an update from the Bitnami Premium feeds
+(`custom.bitnami-*`) waits under "Pending Approval" on the Dependency Dashboard. A person checks its
+release date and ticks its box there when it is at least 7 days old, or at once for a security fix.
+Renovate then opens the PR, and the PR goes through the usual checks. This includes base-image
+patches that a repository picks up daily, for example `quay.io/keycloak/keycloak` and
+`registry.camunda.cloud/vendor-ee/keycloak` in camunda/keycloak.
+
 ### Runtime patches
 
 Patch releases of Go, Node.js and Python open one PR per runtime: `go-runtime`, `node-runtime` and
