@@ -32,6 +32,30 @@ Renovate then opens the PR, and the PR goes through the usual checks. This inclu
 patches that a repository picks up daily, for example `quay.io/keycloak/keycloak` and
 `registry.camunda.cloud/vendor-ee/keycloak` in camunda/keycloak.
 
+### Runtime patches
+
+Patch releases of Go, Node.js and Python take the vulnerability-alert path:
+
+- Scope: patch updates of `go`, `golang`, `node` and `python`: the asdf `.tool-versions` pin, the `go`
+  directive of `go.mod`, the images, and the versions of `actions/setup-go`, `actions/setup-node` and
+  `actions/setup-python`.
+- One PR for each runtime: `go-runtime`, `node-runtime` and `python-runtime`. Patch and minor updates
+  are separate (`separateMinorPatch`), so a patch stays on this path when a newer minor exists.
+- Settings: the preset marks these updates as vulnerability alerts (`isVulnerabilityAlert`), as
+  Renovate's own `security:php2shell` preset does for PHP. They get no schedule, no minimum release
+  age, immediate PR creation, the label `security`, and the separate limit budget of vulnerability
+  alerts.
+- Limit: Renovate has no advisories for these pins, except for the `toolchain` directive of `go.mod`,
+  which OSV covers as `stdlib` when a repository sets `osvVulnerabilityAlerts`. Renovate cannot tell
+  a security patch from another patch, so every patch takes this path.
+- Override: a repository rule after the preset that sets `schedule`, `minimumReleaseAge` or
+  `prCreation` for these dependencies replaces these settings. A top-level `minimumReleaseAge` of the
+  repository does not apply to them. A repository that disables these updates gets none.
+- Volume: patch updates stay on for maintenance branches, so a runtime patch opens one PR for each
+  runtime on each `stable/*` branch, on the day of the release.
+- Floating tags: an image with a floating tag, for example `node:24-alpine@sha256:...`, gets a
+  runtime patch as a `digest` update, which is not on this path.
+
 ### Version Annotations
 
 The preset ships a custom manager that updates versions written anywhere -- shell scripts,

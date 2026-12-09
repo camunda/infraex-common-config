@@ -238,6 +238,91 @@
       ],
     },
     {
+      matchDepNames: [
+        'go',
+        'golang',
+        'node',
+        'python',
+      ],
+      matchDatasources: [
+        'docker',
+        'github-releases',
+        'github-tags',
+        'golang-version',
+        'node-version',
+      ],
+      separateMinorPatch: true,
+    },
+    {
+      isVulnerabilityAlert: true,
+      matchUpdateTypes: [
+        'patch',
+      ],
+      matchDepNames: [
+        'go',
+        'golang',
+        'node',
+        'python',
+      ],
+      matchDatasources: [
+        'docker',
+        'github-releases',
+        'github-tags',
+        'golang-version',
+        'node-version',
+      ],
+      schedule: [],
+      minimumReleaseAge: null,
+      prCreation: 'immediate',
+      addLabels: [
+        'security',
+      ],
+    },
+    {
+      groupName: 'go-runtime',
+      matchUpdateTypes: [
+        'patch',
+      ],
+      matchDepNames: [
+        'go',
+        'golang',
+      ],
+      matchDatasources: [
+        'docker',
+        'github-releases',
+        'github-tags',
+        'golang-version',
+      ],
+    },
+    {
+      groupName: 'node-runtime',
+      matchUpdateTypes: [
+        'patch',
+      ],
+      matchDepNames: [
+        'node',
+      ],
+      matchDatasources: [
+        'docker',
+        'github-releases',
+        'node-version',
+      ],
+    },
+    {
+      groupName: 'python-runtime',
+      matchUpdateTypes: [
+        'patch',
+      ],
+      matchDepNames: [
+        'python',
+      ],
+      matchDatasources: [
+        'docker',
+        'github-releases',
+        'github-tags',
+      ],
+    },
+    {
       matchPackageNames: [
         'camunda-platform',
       ],
