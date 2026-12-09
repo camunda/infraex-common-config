@@ -73,6 +73,65 @@
       enabled: false,
     },
     {
+      matchDatasources: [
+        'docker',
+        '/^custom\\.bitnami-/',
+      ],
+      matchUpdateTypes: [
+        'major',
+        'minor',
+        'patch',
+        'digest',
+      ],
+      minimumReleaseAge: '7 days',
+    },
+    {
+      matchDatasources: [
+        'docker',
+      ],
+      matchPackageNames: [
+        '/^[^/]+\\.[^/]+\\//',
+        '!docker.io/**',
+        '!index.docker.io/**',
+        '!registry-1.docker.io/**',
+      ],
+      matchUpdateTypes: [
+        'major',
+        'minor',
+        'patch',
+        'digest',
+      ],
+      minimumReleaseAgeBehaviour: 'timestamp-optional',
+      dependencyDashboardApproval: true,
+    },
+    {
+      matchDatasources: [
+        '/^custom\\.bitnami-/',
+      ],
+      matchUpdateTypes: [
+        'major',
+        'minor',
+        'patch',
+        'digest',
+      ],
+      minimumReleaseAgeBehaviour: 'timestamp-optional',
+      dependencyDashboardApproval: true,
+    },
+    {
+      matchDatasources: [
+        'docker',
+      ],
+      matchPackageNames: [
+        'camunda/**',
+        'docker.io/camunda/**',
+        'ghcr.io/camunda/**',
+        'registry.camunda.cloud/**',
+        '!registry.camunda.cloud/vendor-ee/**',
+      ],
+      minimumReleaseAge: null,
+      dependencyDashboardApproval: false,
+    },
+    {
       description: 'Only update major versions on Fridays outside of business hours.',
       matchUpdateTypes: [
         'major',
