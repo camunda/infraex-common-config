@@ -245,7 +245,8 @@ is `.github/actionlint.yaml`, which actionlint reads for the labels of self-host
 
 The job `zizmor-online` runs zizmor on the files of the zizmor hook with the online audits, which
 the hook cannot run without a token. For example, `known-vulnerable-actions` finds an action whose
-pinned commit has a security advisory. The dependency graph records an action pinned by SHA with the
+pinned commit is a release with a security advisory. It does not check a commit that no tag points
+to. The dependency graph records an action pinned by SHA with the
 SHA as its version, so Dependabot alerts cannot match it to the version range of an advisory. The job
 runs only zizmor, with the read-only `GITHUB_TOKEN` of the run and without the caller's
 `zizmor.yml`, at severity `high`.
