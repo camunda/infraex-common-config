@@ -568,6 +568,35 @@ jobs:
             - name: Run the baseline hook list
               run: pre-commit run --config .infraex-common-config/baseline/.pre-commit-config.yaml --all-files --color=always --verbose
 
+    zizmor-online:
+        name: zizmor online audits
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+
+            - name: List the files of the baseline zizmor hook
+              id: inputs
+              run: |
+                  set -euo pipefail
+                  files="$(git ls-files -- '*.yml' '*.yaml' \
+                    | grep -E '(^|/)(\.github/(workflows/[^/]+|dependabot)\.ya?ml|action\.ya?ml|\.pre-commit-(config|hooks)\.ya?ml)$' \
+                    | grep -v -E '(^|/)(testdata|fixtures|vendor)/' \
+                    | tr '\n' ' ' || true)"
+                  echo "files=${files}" >> "$GITHUB_OUTPUT"
+                  printf 'rules: {}\n' > "${RUNNER_TEMP}/zizmor.yml"
+
+            - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+              if: steps.inputs.outputs.files != ''
+              with:
+                  inputs: ${{ steps.inputs.outputs.files }}
+                  min-severity: high
+                  config: ${{ runner.temp }}/zizmor.yml
+                  advanced-security: false
+                  annotations: true
+
     autofix-apply:
         name: Commit pre-commit fixes
         needs: lint
