@@ -581,7 +581,7 @@ jobs:
               id: inputs
               run: |
                   set -euo pipefail
-                  files="$(git ls-files -- '*.yml' '*.yaml' \
+                  files="$(git -c core.quotePath=false ls-files -- '*.yml' '*.yaml' \
                     | grep -E '(^|/)(\.github/(workflows/[^/]+|dependabot)\.ya?ml|action\.ya?ml|\.pre-commit-(config|hooks)\.ya?ml)$' \
                     | grep -v -E '(^|/)(testdata|fixtures|vendor)/' \
                     | tr '\n' ' ' || true)"
