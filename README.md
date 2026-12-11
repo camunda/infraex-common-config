@@ -214,6 +214,25 @@ cloud-nuke does not report ELBv2 target groups. Target groups created for Kubern
 
 The audit therefore counts, per permanent region, the total and orphaned (unattached) target groups and compares them against the regional quota. It posts a Slack warning when utilization reaches `ELBV2_TG_USAGE_WARN_PERCENT` (default 80%) of the quota, or when the number of orphaned target groups reaches `ELBV2_TG_ORPHAN_WARN` (default 50). In the CI regions, these orphaned target groups are deleted automatically by the [nightly cleanup](.github/workflows/aws_nightly_cleanup.yml).
 
+## Tools and hooks without third-party dependencies
+
+A repository pins its tools in `.tool-versions` and installs them with [`tooling/install-tools.sh`](tooling/README.md)
+or the action `.github/actions/asdf-install-tooling`. Neither uses asdf plugins: each tool comes from its vendor's
+release page. The hooks in [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml) run these tools, so a caller needs only
+this repository in its `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+    - repo: https://github.com/camunda/infraex-common-config
+      rev: <release tag>
+      hooks:
+          - id: trailing-whitespace
+          - id: actionlint
+          - id: shellcheck
+```
+
+[`tooling/README.md`](tooling/README.md) lists the tool that each hook needs and the hook that it replaces.
+
 ## Baseline
 
 The job `baseline` of [`lint-global.yml`](.github/workflows/lint-global.yml) runs the hook list
@@ -311,7 +330,7 @@ action cannot read the dependency graph.
 A job that runs repository-supplied code must not hold a GitHub write credential.
 
 "Repository-supplied code" is broader than it looks. It is not only the scripts in the
-tree: it is asdf plugins named by `.tool-versions`, pre-commit hooks named by
+tree: it is the tool definitions of `tooling/` (the caller no longer names asdf plugins), pre-commit hooks named by
 `.pre-commit-config.yaml`, terraform providers, `go mod tidy`, anything a build resolves
 from a lockfile. On a `pull_request` run all of it comes from the contributor's branch,
 which for a Renovate pull request means it comes from whatever the dependency update

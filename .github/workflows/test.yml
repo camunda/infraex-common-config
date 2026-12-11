@@ -32,9 +32,9 @@ jobs:
               if: ${{ !cancelled() }}
               run: ./.github/workflows/scripts/tests/check_renovate_lookup_test.sh
 
-            - name: Run the asdf-install-tooling tests
+            - name: Run the tool installer tests
               if: ${{ !cancelled() }}
-              run: bash .github/actions/asdf-install-tooling/test.sh
+              run: bash tooling/test.sh
 
     asdf-install-tooling:
         runs-on: ubuntu-latest
@@ -46,20 +46,32 @@ jobs:
               with:
                   persist-credentials: false
 
-            - name: Install pinned plugins and tools from a fixture
+            - name: Install pinned tools from a fixture
               uses: ./.github/actions/asdf-install-tooling
               with:
                   cache: 'false'
                   tool_versions_files: .github/actions/asdf-install-tooling/tests/.tool-versions
 
-            - name: Check that each plugin is at its pinned commit
+            - name: Check the pinned versions are on PATH
               run: |
                   set -euo pipefail
-                  for plugin in jq shellcheck; do
-                    pinned=$(awk -v name="$plugin" '$1 == name {print $4}' .github/actions/asdf-install-tooling/plugins.lock)
-                    actual=$(git -C "${ASDF_DATA_DIR:-$HOME/.asdf}/plugins/${plugin}" rev-parse HEAD)
-                    [ "$pinned" = "$actual" ] || { echo "::error::${plugin} is at ${actual}, pinned ${pinned}"; exit 1; }
-                  done
-                  cd .github/actions/asdf-install-tooling/tests
                   [ "$(jq --version)" = "jq-1.7.1" ]
+                  aws --version | grep -q '^aws-cli/2.43.4 '
                   shellcheck --version | grep -q '^version: 0.11.0$'
+
+    tool-definitions:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+
+            - name: Check that every tool definition still resolves
+              run: |
+                  set -euo pipefail
+                  for arch in amd64 arm64; do
+                    CAMUNDA_TOOLS_ARCH="$arch" bash tooling/test.sh --urls
+                  done

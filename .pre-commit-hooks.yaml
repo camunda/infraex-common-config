@@ -15,3 +15,196 @@
       language: pygrep
       entry: uses:\s*\S+@[0-9a-f]{40}["']?(\s{2,}|\t)#
       files: ^\.github/(workflows/[^/]+|actions/.+/action)\.ya?ml$
+
+# Hooks below run tools that are already on PATH (`language: system`) or Camunda-owned scripts.
+# Nothing is downloaded when pre-commit installs them: pin the tools in the consumer's
+# .tool-versions and install them with tooling/install-tools.sh or the asdf-install-tooling action.
+# Which tool each hook needs is in tooling/README.md.
+
+    - id: trailing-whitespace
+      name: Trim trailing whitespace
+      entry: ./pre_commit_hooks/file_checks.py trailing-whitespace
+      language: script
+      types: [text]
+
+    - id: end-of-file-fixer
+      name: Fix end of files
+      entry: ./pre_commit_hooks/file_checks.py end-of-file-fixer
+      language: script
+      types: [text]
+
+    - id: check-added-large-files
+      name: Check for added large files
+      entry: ./pre_commit_hooks/file_checks.py check-added-large-files
+      language: script
+
+    - id: check-yaml
+      name: Check YAML
+      description: Needs yq.
+      entry: ./pre_commit_hooks/file_checks.py check-yaml
+      language: script
+      types: [yaml]
+
+    - id: check-json
+      name: Check JSON
+      entry: ./pre_commit_hooks/file_checks.py check-json
+      language: script
+      types: [json]
+
+    - id: check-toml
+      name: Check TOML
+      entry: ./pre_commit_hooks/file_checks.py check-toml
+      language: script
+      types: [toml]
+
+    - id: check-symlinks
+      name: Check for broken symlinks
+      entry: ./pre_commit_hooks/file_checks.py check-symlinks
+      language: script
+      types: [symlink]
+
+    - id: check-shebang-scripts-are-executable
+      name: Check that scripts with a shebang are executable
+      entry: ./pre_commit_hooks/file_checks.py check-shebang-scripts-are-executable
+      language: script
+      types: [text]
+
+    - id: detect-private-key
+      name: Detect private key
+      entry: ./pre_commit_hooks/file_checks.py detect-private-key
+      language: script
+      types: [file]
+
+    - id: conventional-pre-commit
+      name: Conventional Commit
+      description: Pass --strict and --force-scope as args to require a scope and refuse fixup/merge commits.
+      entry: ./pre_commit_hooks/conventional_commit.py
+      language: script
+      stages: [commit-msg]
+
+    - id: actionlint
+      name: actionlint
+      description: Needs actionlint (and shellcheck for the scripts it finds in run steps).
+      entry: actionlint
+      language: system
+      types: [yaml]
+      files: ^\.github/workflows/
+
+    - id: zizmor
+      name: zizmor
+      description: Needs zizmor. Set GH_TOKEN to enable the online audits.
+      entry: zizmor
+      args: [--no-progress]
+      language: system
+      types: [yaml]
+      files: (^|/)(\.github/(workflows/[^/]+|dependabot)\.ya?ml|action\.ya?ml|\.pre-commit-(config|hooks)\.ya?ml)$
+      require_serial: true
+
+    - id: renovate-config-validator
+      name: renovate-config-validator
+      description: Needs renovate (provides renovate-config-validator). Pass --strict --no-global as args.
+      entry: renovate-config-validator
+      language: system
+      files: (^|/).?renovate(?:rc)?(?:\.json5?)?$
+      pass_filenames: true
+
+    - id: shellcheck
+      name: shellcheck
+      description: Needs shellcheck.
+      entry: shellcheck
+      language: system
+      types: [shell]
+      exclude_types: [zsh]
+      require_serial: true
+
+    - id: yamllint
+      name: yamllint
+      description: Needs yamllint.
+      entry: yamllint
+      language: system
+      types: [yaml]
+
+    - id: yamlfmt
+      name: Format YAML files
+      description: Needs camunda-yamlfmt (tooling/yamlfmt.py on ruamel.yaml, same layout as jumanjihouse/pre-commit-hook-yamlfmt).
+      entry: yamlfmt
+      language: system
+      types: [yaml]
+
+    - id: hadolint
+      name: hadolint
+      description: Needs hadolint.
+      entry: hadolint
+      language: system
+      types: [dockerfile]
+
+    - id: markdownlint
+      name: markdownlint
+      description: Needs markdownlint-cli.
+      entry: markdownlint
+      language: system
+      types: [markdown]
+
+    - id: markdownlint-fix
+      name: markdownlint (fix)
+      description: Needs markdownlint-cli.
+      entry: markdownlint --fix
+      language: system
+      types: [markdown]
+
+    - id: codespell
+      name: codespell
+      description: Needs codespell.
+      entry: codespell
+      language: system
+      types: [text]
+
+    - id: black
+      name: black
+      description: Needs black.
+      entry: black
+      language: system
+      types_or: [python, pyi]
+      require_serial: true
+
+    - id: terraform_fmt
+      name: terraform fmt
+      description: Needs terraform. Takes --args=<terraform fmt flag>.
+      entry: ./pre_commit_hooks/terraform_hooks.sh fmt
+      language: script
+      files: (\.tf|\.tfvars)$
+      exclude: \.terraform/.*$
+      require_serial: true
+
+    - id: terraform_tflint
+      name: tflint
+      description: Needs tflint. Takes --args=<tflint flag>; __GIT_WORKING_DIR__ is the repository root.
+      entry: ./pre_commit_hooks/terraform_hooks.sh tflint
+      language: script
+      files: (\.tf|\.tfvars)$
+      exclude: \.terraform/.*$
+      require_serial: true
+
+    - id: terraform_docs
+      name: terraform-docs
+      description: Needs terraform-docs. Takes --args=<terraform-docs flag>.
+      entry: ./pre_commit_hooks/terraform_hooks.sh docs
+      language: script
+      files: (\.tf|\.terraform\.lock\.hcl)$
+      exclude: \.terraform/.*$
+      require_serial: true
+
+    - id: go-fmt
+      name: gofmt
+      description: Needs golang.
+      entry: ./pre_commit_hooks/go_hooks.sh fmt
+      language: script
+      types: [go]
+
+    - id: go-mod-tidy
+      name: go mod tidy
+      description: Needs golang.
+      entry: ./pre_commit_hooks/go_hooks.sh mod-tidy
+      language: script
+      files: (\.go|go\.mod|go\.sum)$
+      require_serial: true

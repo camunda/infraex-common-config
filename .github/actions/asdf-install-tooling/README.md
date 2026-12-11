@@ -1,29 +1,24 @@
-# Install asdf and tools
+# Install tools from .tool-versions
 
 ## Description
 
-Install asdf and all tools listed in the .tool-versions file.
-This action will:
-  - Check if the tools are present in the cache, otherwise it will:
-  - Download and verify the asdf binary
-  - Extract and install it in ~/.local/bin
-  - Install each plugin listed in .tool-versions at the commit pinned in plugins.lock
-  - Install the required tool versions using asdf
-  - Cache the installed tools
-
-plugins.lock has one line for each plugin: name, repository, branch and commit. On every run,
-also after a full cache hit, the action removes the plugins that no .tool-versions file names
-and checks out each named plugin at its pinned commit. A plugin that is not in the file stops
-the job. Renovate moves each commit to the head of its branch.
+Install the tools pinned in the .tool-versions files, without asdf and without asdf plugins.
+Each tool comes from its vendor's own release channel, checked against the vendor's checksum
+when one is published (see tooling/README.md). The action:
+  - Installs Python with actions/setup-python when a file pins python
+  - Restores the tools from the cache when the files and the installer are unchanged
+  - Otherwise runs tooling/install-tools.sh, then caches ~/.camunda-tools
+  - Puts ~/.camunda-tools/bin, ~/go/bin (go install) and the npm global bin directory on PATH
+The action keeps its historical name and inputs so existing callers do not change.
 
 
 ## Inputs
 
 | name | description | required | default |
 | --- | --- | --- | --- |
-| `version` | <p>asdf version</p> | `false` | `v0.20.2` |
+| `version` | <p>Deprecated and ignored. asdf is no longer installed.</p> | `false` | `""` |
 | `os` | <p>Target OS (linux or darwin)</p> | `false` | `linux` |
-| `arch` | <p>Target architecture (amd64, arm64, etc.). Default will try to detect runner arch.</p> | `false` | `auto` |
+| `arch` | <p>Target architecture (amd64 or arm64). Default will try to detect runner arch.</p> | `false` | `auto` |
 | `cache` | <p>Use cache for tools installed</p> | `false` | `true` |
 | `tool_versions_files` | <p>Comma-separated list of .tool-versions files</p> | `false` | `.tool-versions` |
 
@@ -38,10 +33,10 @@ This action is a `composite` action.
 - uses: camunda/infraex-common-config/.github/actions/asdf-install-tooling@main
   with:
     version:
-    # asdf version
+    # Deprecated and ignored. asdf is no longer installed.
     #
     # Required: false
-    # Default: v0.20.2
+    # Default: ""
 
     os:
     # Target OS (linux or darwin)
@@ -50,7 +45,7 @@ This action is a `composite` action.
     # Default: linux
 
     arch:
-    # Target architecture (amd64, arm64, etc.). Default will try to detect runner arch.
+    # Target architecture (amd64 or arm64). Default will try to detect runner arch.
     #
     # Required: false
     # Default: auto

@@ -11,15 +11,16 @@ No path needs a review from a specific team: the repository has no `CODEOWNERS` 
   - `.github/workflows/crev-review.yml`: created by camunda/infraex-terraform. Source: [crev review](README.md#crev-review). Renovate updates its release pin.
   - `.github/workflows/scripts/`: the scripts of the cleanup workflows and the two Renovate checkers of `lint-global.yml`.
   - `.github/workflows/scripts/tests/`: test scripts, stubs and fixtures of those scripts.
-- `.github/actions/`: the composite actions `asdf-install-tooling`, `report-failure-on-slack` and `report-warning-on-slack`. Each `README.md` there is written by the pre-commit hook `update-action-readmes-docker`.
+- `.github/actions/`: the composite actions `asdf-install-tooling` (it installs the `.tool-versions` tools with `tooling/install-tools.sh`, without asdf), `report-failure-on-slack` and `report-warning-on-slack`. Each `README.md` there is written by the pre-commit hook `update-action-readmes-docker`.
 - `.github/config/`: `cloud_nuke_exclusions.yml` of the AWS cleanup, `permanent_resources_audit_cloud_nuke.yml` (AWS) and `permanent_resources_azure_allowlist.yml` (Azure) of the audit.
 - `.github/renovate.json5`: the Renovate config of this repository. It extends `default.json5`.
 - `.github/zizmor.yml`: the configuration of the `zizmor` hook in `.pre-commit-config.yaml`.
 - `baseline/`: the hook list and the linter configurations that the job `baseline` of `lint-global.yml` runs on each caller. See [Baseline](README.md#baseline).
-- `pre_commit_hooks/`: the script of the hook `update-action-readmes-docker`.
-- `.pre-commit-hooks.yaml`: the hooks that this repository publishes, `update-action-readmes-docker` and `action-pin-spacing`.
+- `tooling/`: `install-tools.sh`, one definition for each tool in `tools/`, `yamlfmt.py` and the tests. See [tooling/README.md](tooling/README.md).
+- `pre_commit_hooks/`: the scripts of the hooks that need more than one command.
+- `.pre-commit-hooks.yaml`: the hooks that this repository publishes. They run tools from `PATH` (`language: system`) or the scripts of `pre_commit_hooks/`, so a caller needs no other hook repository.
 - `.pre-commit-config.yaml`: the lint hooks of this repository.
-- `.tool-versions`: asdf versions of `just`, `pre-commit`, Python, `shellcheck` and `yq`.
+- `.tool-versions`: versions of `just`, `pre-commit`, Python, `shellcheck` and `yq`.
 - `justfile`: `just` recipes that install the tools, run the Renovate annotation checker and run three test scripts.
 
 ## Architecture
@@ -45,7 +46,7 @@ No path needs a review from a specific team: the repository has no `CODEOWNERS` 
 - Renovate in lookup mode, then `check_renovate_lookup.py --report <report> --root .`, check `lint-self-test / renovate lookup`: `lint-global.yml`. `lint-self-test.yml` turns it on with `check-renovate-lookup: true`.
 - When `renovate[bot]` or `smx-misc[bot]` triggers the run on a same-repository PR, `lint-global.yml` commits the pre-commit fixes with the title `chore: update files from pre-commit run`.
 - `todos` on the lines that a PR adds: `todo-checker.yml` calls `todo-checker-global.yml`. It comments on each new TODO and fails while a comment has no thumbs-down reaction.
-- `./.github/workflows/scripts/tests/check_renovate_annotations_test.sh` (with `PYTHON` set to a Python that has `json5`), `./.github/workflows/scripts/tests/check_renovate_lookup_test.sh` and `bash .github/actions/asdf-install-tooling/test.sh`, on each PR: `test.yml`. `just test-renovate-annotations` and `just test-renovate-lookup` run the first two.
+- `./.github/workflows/scripts/tests/check_renovate_annotations_test.sh` (with `PYTHON` set to a Python that has `json5`), `./.github/workflows/scripts/tests/check_renovate_lookup_test.sh` and `bash tooling/test.sh`, on each PR: `test.yml`. The job `tool-definitions` of `test.yml` also runs `bash tooling/test.sh --urls`, which checks that each tool URL answers. `just test-renovate-annotations`, `just test-renovate-lookup` and `just test-tooling` run them locally.
 - `./.github/workflows/scripts/tests/azure_rg_cleanup_test.sh`, on a PR that changes the Azure sweep, its workflow or `.github/workflows/scripts/tests/`: `azure_nightly_cleanup.yml`. `just test-azure-cleanup` runs it.
 - `./.github/workflows/scripts/tests/aws_global_db_teardown_test.sh`, on a PR that changes the AWS cleanup files: `aws_nightly_cleanup.yml`. The job logs in to AWS before the test.
-- `.tool-versions` pins `pre-commit`, Python, `just`, `shellcheck` and `yq`. The job `lint` installs them with asdf and fails when `pre-commit` does not match `.tool-versions`. `lint-global.yml` and `test.yml` pin `json5`. No file pins Docker.
+- `.tool-versions` pins `pre-commit`, Python, `just`, `shellcheck` and `yq`. The job `lint` installs them with `asdf-install-tooling` and fails when `pre-commit` does not match `.tool-versions`. `lint-global.yml` and `test.yml` pin `json5`. No file pins Docker.
