@@ -393,7 +393,7 @@ The composite action `.github/actions/vault-secrets` reads KV secrets with the s
       secret/data/team/ci MY_KEY | MY_ENV;
 ```
 
-It has no step outputs: read each secret from the environment variable.
+The secrets are also in the JSON step output `secrets`. Set `export_env: false` to skip the environment export and read `fromJSON(steps.<id>.outputs.secrets).MY_ENV` instead.
 
 ## Vault login for callers
 

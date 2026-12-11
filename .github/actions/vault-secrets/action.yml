@@ -26,12 +26,26 @@ inputs:
             `secret/data/team/ci MY_KEY | MY_ENV`. Without a name, the variable is the key in upper case, with `.` replaced by `__` and `-` removed.
         required: true
 
+    export_env:
+        description: |
+            Export each secret as an environment variable for the next steps of the job.
+            Set it to `false` to keep the secrets out of the job environment and read them from the `secrets` output.
+        required: false
+        default: 'true'
+
+outputs:
+    secrets:
+        description: JSON object of the imported secrets by variable name, for example `fromJSON(steps.vault.outputs.secrets).MY_ENV`.
+        value: ${{ steps.import.outputs.secrets }}
+
 runs:
     using: composite
     steps:
         - name: Import secrets from Vault
+          id: import
           shell: bash
           env:
+              EXPORT_ENV: ${{ inputs.export_env }}
               VAULT_URL: ${{ inputs.url }}
               VAULT_ROLE: ${{ inputs.role }}
               VAULT_AUTH_PATH: ${{ inputs.path }}
@@ -69,6 +83,7 @@ runs:
               trap revoke EXIT
 
               count=0
+              json='{}'
               while IFS= read -r entry; do
                 entry="${entry#"${entry%%[![:space:]]*}"}"
                 [[ -z "${entry}" ]] && continue
@@ -105,12 +120,15 @@ runs:
                   [[ -n "${line}" ]] && echo "::add-mask::${line}"
                 done <<< "${value}"
 
-                delimiter="EOF_$(openssl rand -hex 16)"
-                {
-                  echo "${name}<<${delimiter}"
-                  printf '%s\n' "${value}"
-                  echo "${delimiter}"
-                } >> "${GITHUB_ENV}"
+                json=$(jq -c --arg k "${name}" --arg v "${value}" '. + {($k): $v}' <<< "${json}")
+                if [[ "${EXPORT_ENV}" == "true" ]]; then
+                  delimiter="EOF_$(openssl rand -hex 16)"
+                  {
+                    echo "${name}<<${delimiter}"
+                    printf '%s\n' "${value}"
+                    echo "${delimiter}"
+                  } >> "${GITHUB_ENV}"
+                fi
                 count=$((count + 1))
               done < <(printf '%s\n' "${VAULT_SECRETS}" | tr ';' '\n')
 
@@ -118,3 +136,10 @@ runs:
                 echo "::error::The 'secrets' input has no entry."
                 exit 1
               fi
+
+              delimiter="EOF_$(openssl rand -hex 16)"
+              {
+                echo "secrets<<${delimiter}"
+                echo "${json}"
+                echo "${delimiter}"
+              } >> "${GITHUB_OUTPUT}"
