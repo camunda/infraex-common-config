@@ -123,16 +123,36 @@ jobs:
 
             - name: Import Secrets
               id: secrets
-              uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4
-              with:
-                  url: ${{ secrets.VAULT_ADDR }}
-                  method: jwt
-                  path: ${{ secrets.VAULT_JWT_PATH }}
-                  role: ${{ secrets.VAULT_JWT_ROLE }}
-                  jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
-                  exportEnv: false
-                  secrets: |
+              env:
+                  VAULT_URL: ${{ secrets.VAULT_ADDR }}
+                  VAULT_JWT_PATH: ${{ secrets.VAULT_JWT_PATH }}
+                  VAULT_JWT_ROLE: ${{ secrets.VAULT_JWT_ROLE }}
+                  VAULT_JWT_AUDIENCE: ${{ secrets.VAULT_JWT_AUDIENCE }}
+                  VAULT_SECRETS: |
                       secret/data/products/infrastructure-experience/ci/common SLACK_BOT_TOKEN;
+              run: |
+                  set -euo pipefail
+                  audience=""
+                  if [ -n "${VAULT_JWT_AUDIENCE:-}" ]; then
+                    audience="&audience=$(jq -rn --arg a "${VAULT_JWT_AUDIENCE}" '$a|@uri')"
+                  fi
+                  jwt="$(curl -fsS -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}${audience}" | jq -er .value)"
+                  echo "::add-mask::${jwt}"
+                  vault_token="$(jq -n --arg r "${VAULT_JWT_ROLE}" --arg j "${jwt}" '{role: $r, jwt: $j}' \
+                    | curl -fsS -X POST -d @- "${VAULT_URL%/}/v1/auth/${VAULT_JWT_PATH}/login" | jq -er .auth.client_token)"
+                  echo "::add-mask::${vault_token}"
+                  trap 'curl -fsS -X POST -H "X-Vault-Token: ${vault_token}" "${VAULT_URL%/}/v1/auth/token/revoke-self" >/dev/null || true' EXIT
+                  # Each spec line is "<path> <key>" or "<path> <key> | <output name>".
+                  while read -r secret_path key out_name; do
+                    [ -n "${secret_path}" ] || continue
+                    out_name="${out_name:-${key}}"
+                    value="$(curl -fsS -H "X-Vault-Token: ${vault_token}" "${VAULT_URL%/}/v1/${secret_path}" | jq -er --arg k "${key}" '(.data.data // .data)[$k] | strings')"
+                    while IFS= read -r line; do
+                      [ -z "${line}" ] || echo "::add-mask::${line}"
+                    done <<< "${value}"
+                    delimiter="EOF_$(openssl rand -hex 8)"
+                    printf '%s<<%s\n%s\n%s\n' "${out_name}" "${delimiter}" "${value}" "${delimiter}" >> "${GITHUB_OUTPUT}"
+                  done < <(printf '%s\n' "${VAULT_SECRETS}" | tr ';|' '  ' | sed 's/[[:space:]]\+/ /g')
 
             - name: Configure AWS CLI
               uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@ffc94d10c548aa6790d55a2ae475c8861b41a6ab # main
@@ -436,11 +456,9 @@ jobs:
 
             - name: Post Audit Report to Slack
               if: steps.region-check.outputs.region_disabled != 'true' && steps.cloud-nuke-audit.outputs.UNALLOWLISTED_COUNT > 0
-              uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
-              with:
-                  method: chat.postMessage
-                  token: ${{ steps.secrets.outputs.SLACK_BOT_TOKEN }}
-                  payload: |
+              env:
+                  SLACK_BOT_TOKEN: ${{ steps.secrets.outputs.SLACK_BOT_TOKEN }}
+                  SLACK_PAYLOAD: |
                       {
                         "channel": "${{ steps.slack-channel.outputs.channel }}",
                         "unfurl_links": false,
@@ -500,14 +518,26 @@ jobs:
                           }
                         ]
                       }
+              run: |
+                  set -euo pipefail
+                  response="$(printf '%s' "${SLACK_PAYLOAD}" | curl -fsS -X POST https://slack.com/api/chat.postMessage \
+                    -H "Authorization: Bearer ${SLACK_BOT_TOKEN}" -H 'Content-Type: application/json; charset=utf-8' --data-binary @-)"
+                  ok="$(jq -r '.ok' <<< "${response}")"
+                  if [ "${ok}" != "true" ]; then
+                    echo "::error::Slack chat.postMessage failed: $(jq -r '.error // "unknown"' <<< "${response}")"
+                    exit 1
+                  fi
+                  {
+                    echo "ok=${ok}"
+                    echo "ts=$(jq -r '.ts' <<< "${response}")"
+                    echo "channel_id=$(jq -r '.channel' <<< "${response}")"
+                  } >> "${GITHUB_OUTPUT}"
 
             - name: Post ELBv2 target group audit to Slack
               if: steps.region-check.outputs.region_disabled != 'true' && steps.tg-audit.outputs.TG_ALERT == 'true'
-              uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
-              with:
-                  method: chat.postMessage
-                  token: ${{ steps.secrets.outputs.SLACK_BOT_TOKEN }}
-                  payload: |
+              env:
+                  SLACK_BOT_TOKEN: ${{ steps.secrets.outputs.SLACK_BOT_TOKEN }}
+                  SLACK_PAYLOAD: |
                       {
                         "channel": "${{ steps.slack-channel.outputs.channel }}",
                         "unfurl_links": false,
@@ -567,6 +597,20 @@ jobs:
                           }
                         ]
                       }
+              run: |
+                  set -euo pipefail
+                  response="$(printf '%s' "${SLACK_PAYLOAD}" | curl -fsS -X POST https://slack.com/api/chat.postMessage \
+                    -H "Authorization: Bearer ${SLACK_BOT_TOKEN}" -H 'Content-Type: application/json; charset=utf-8' --data-binary @-)"
+                  ok="$(jq -r '.ok' <<< "${response}")"
+                  if [ "${ok}" != "true" ]; then
+                    echo "::error::Slack chat.postMessage failed: $(jq -r '.error // "unknown"' <<< "${response}")"
+                    exit 1
+                  fi
+                  {
+                    echo "ok=${ok}"
+                    echo "ts=$(jq -r '.ts' <<< "${response}")"
+                    echo "channel_id=$(jq -r '.channel' <<< "${response}")"
+                  } >> "${GITHUB_OUTPUT}"
 
     aws-s3-global-audit:
         runs-on: ubuntu-latest
@@ -583,16 +627,36 @@ jobs:
 
             - name: Import Secrets
               id: secrets
-              uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4
-              with:
-                  url: ${{ secrets.VAULT_ADDR }}
-                  method: jwt
-                  path: ${{ secrets.VAULT_JWT_PATH }}
-                  role: ${{ secrets.VAULT_JWT_ROLE }}
-                  jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
-                  exportEnv: false
-                  secrets: |
+              env:
+                  VAULT_URL: ${{ secrets.VAULT_ADDR }}
+                  VAULT_JWT_PATH: ${{ secrets.VAULT_JWT_PATH }}
+                  VAULT_JWT_ROLE: ${{ secrets.VAULT_JWT_ROLE }}
+                  VAULT_JWT_AUDIENCE: ${{ secrets.VAULT_JWT_AUDIENCE }}
+                  VAULT_SECRETS: |
                       secret/data/products/infrastructure-experience/ci/common SLACK_BOT_TOKEN;
+              run: |
+                  set -euo pipefail
+                  audience=""
+                  if [ -n "${VAULT_JWT_AUDIENCE:-}" ]; then
+                    audience="&audience=$(jq -rn --arg a "${VAULT_JWT_AUDIENCE}" '$a|@uri')"
+                  fi
+                  jwt="$(curl -fsS -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}${audience}" | jq -er .value)"
+                  echo "::add-mask::${jwt}"
+                  vault_token="$(jq -n --arg r "${VAULT_JWT_ROLE}" --arg j "${jwt}" '{role: $r, jwt: $j}' \
+                    | curl -fsS -X POST -d @- "${VAULT_URL%/}/v1/auth/${VAULT_JWT_PATH}/login" | jq -er .auth.client_token)"
+                  echo "::add-mask::${vault_token}"
+                  trap 'curl -fsS -X POST -H "X-Vault-Token: ${vault_token}" "${VAULT_URL%/}/v1/auth/token/revoke-self" >/dev/null || true' EXIT
+                  # Each spec line is "<path> <key>" or "<path> <key> | <output name>".
+                  while read -r secret_path key out_name; do
+                    [ -n "${secret_path}" ] || continue
+                    out_name="${out_name:-${key}}"
+                    value="$(curl -fsS -H "X-Vault-Token: ${vault_token}" "${VAULT_URL%/}/v1/${secret_path}" | jq -er --arg k "${key}" '(.data.data // .data)[$k] | strings')"
+                    while IFS= read -r line; do
+                      [ -z "${line}" ] || echo "::add-mask::${line}"
+                    done <<< "${value}"
+                    delimiter="EOF_$(openssl rand -hex 8)"
+                    printf '%s<<%s\n%s\n%s\n' "${out_name}" "${delimiter}" "${value}" "${delimiter}" >> "${GITHUB_OUTPUT}"
+                  done < <(printf '%s\n' "${VAULT_SECRETS}" | tr ';|' '  ' | sed 's/[[:space:]]\+/ /g')
 
             - name: Configure AWS CLI
               uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@ffc94d10c548aa6790d55a2ae475c8861b41a6ab # main
@@ -736,11 +800,9 @@ jobs:
 
             - name: Post Audit Report to Slack
               if: steps.s3-audit.outputs.UNALLOWLISTED_COUNT > 0
-              uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
-              with:
-                  method: chat.postMessage
-                  token: ${{ steps.secrets.outputs.SLACK_BOT_TOKEN }}
-                  payload: |
+              env:
+                  SLACK_BOT_TOKEN: ${{ steps.secrets.outputs.SLACK_BOT_TOKEN }}
+                  SLACK_PAYLOAD: |
                       {
                         "channel": "${{ steps.slack-channel.outputs.channel }}",
                         "unfurl_links": false,
@@ -800,6 +862,20 @@ jobs:
                           }
                         ]
                       }
+              run: |
+                  set -euo pipefail
+                  response="$(printf '%s' "${SLACK_PAYLOAD}" | curl -fsS -X POST https://slack.com/api/chat.postMessage \
+                    -H "Authorization: Bearer ${SLACK_BOT_TOKEN}" -H 'Content-Type: application/json; charset=utf-8' --data-binary @-)"
+                  ok="$(jq -r '.ok' <<< "${response}")"
+                  if [ "${ok}" != "true" ]; then
+                    echo "::error::Slack chat.postMessage failed: $(jq -r '.error // "unknown"' <<< "${response}")"
+                    exit 1
+                  fi
+                  {
+                    echo "ok=${ok}"
+                    echo "ts=$(jq -r '.ts' <<< "${response}")"
+                    echo "channel_id=$(jq -r '.channel' <<< "${response}")"
+                  } >> "${GITHUB_OUTPUT}"
 
     azure-list-regions:
         runs-on: ubuntu-latest
@@ -814,25 +890,51 @@ jobs:
 
             - name: Import Secrets
               id: secrets
-              uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4
-              with:
-                  url: ${{ secrets.VAULT_ADDR }}
-                  method: jwt
-                  path: ${{ secrets.VAULT_JWT_PATH }}
-                  role: ${{ secrets.VAULT_JWT_ROLE }}
-                  jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
-                  exportEnv: true
-                  secrets: |
+              env:
+                  VAULT_URL: ${{ secrets.VAULT_ADDR }}
+                  VAULT_JWT_PATH: ${{ secrets.VAULT_JWT_PATH }}
+                  VAULT_JWT_ROLE: ${{ secrets.VAULT_JWT_ROLE }}
+                  VAULT_JWT_AUDIENCE: ${{ secrets.VAULT_JWT_AUDIENCE }}
+                  VAULT_SECRETS: |
                       secret/data/products/infrastructure-experience/ci/common AZURE_CLIENT_ID;
                       secret/data/products/infrastructure-experience/ci/common AZURE_TENANT_ID;
                       secret/data/products/infrastructure-experience/ci/common AZURE_SUBSCRIPTION_ID;
+              run: |
+                  set -euo pipefail
+                  audience=""
+                  if [ -n "${VAULT_JWT_AUDIENCE:-}" ]; then
+                    audience="&audience=$(jq -rn --arg a "${VAULT_JWT_AUDIENCE}" '$a|@uri')"
+                  fi
+                  jwt="$(curl -fsS -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}${audience}" | jq -er .value)"
+                  echo "::add-mask::${jwt}"
+                  vault_token="$(jq -n --arg r "${VAULT_JWT_ROLE}" --arg j "${jwt}" '{role: $r, jwt: $j}' \
+                    | curl -fsS -X POST -d @- "${VAULT_URL%/}/v1/auth/${VAULT_JWT_PATH}/login" | jq -er .auth.client_token)"
+                  echo "::add-mask::${vault_token}"
+                  trap 'curl -fsS -X POST -H "X-Vault-Token: ${vault_token}" "${VAULT_URL%/}/v1/auth/token/revoke-self" >/dev/null || true' EXIT
+                  # Each spec line is "<path> <key>" or "<path> <key> | <output name>".
+                  while read -r secret_path key out_name; do
+                    [ -n "${secret_path}" ] || continue
+                    out_name="${out_name:-${key}}"
+                    value="$(curl -fsS -H "X-Vault-Token: ${vault_token}" "${VAULT_URL%/}/v1/${secret_path}" | jq -er --arg k "${key}" '(.data.data // .data)[$k] | strings')"
+                    while IFS= read -r line; do
+                      [ -z "${line}" ] || echo "::add-mask::${line}"
+                    done <<< "${value}"
+                    delimiter="EOF_$(openssl rand -hex 8)"
+                    printf '%s<<%s\n%s\n%s\n' "${out_name}" "${delimiter}" "${value}" "${delimiter}" >> "${GITHUB_OUTPUT}"
+                    printf '%s<<%s\n%s\n%s\n' "${out_name}" "${delimiter}" "${value}" "${delimiter}" >> "${GITHUB_ENV}"
+                  done < <(printf '%s\n' "${VAULT_SECRETS}" | tr ';|' '  ' | sed 's/[[:space:]]\+/ /g')
 
             - name: Azure Login with OIDC
-              uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
-              with:
-                  client-id: ${{ steps.secrets.outputs.AZURE_CLIENT_ID }}
-                  tenant-id: ${{ steps.secrets.outputs.AZURE_TENANT_ID }}
-                  subscription-id: ${{ steps.secrets.outputs.AZURE_SUBSCRIPTION_ID }}
+              env:
+                  AZURE_CLIENT_ID: ${{ steps.secrets.outputs.AZURE_CLIENT_ID }}
+                  AZURE_TENANT_ID: ${{ steps.secrets.outputs.AZURE_TENANT_ID }}
+                  AZURE_SUBSCRIPTION_ID: ${{ steps.secrets.outputs.AZURE_SUBSCRIPTION_ID }}
+              run: |
+                  set -euo pipefail
+                  federated_token="$(curl -fsS -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api://AzureADTokenExchange" | jq -er .value)"
+                  echo "::add-mask::${federated_token}"
+                  az login --service-principal --username "${AZURE_CLIENT_ID}" --tenant "${AZURE_TENANT_ID}" --federated-token "${federated_token}" --allow-no-subscriptions --output none
+                  az account set --subscription "${AZURE_SUBSCRIPTION_ID}"
 
             - name: Get all Azure regions
               id: get-regions
@@ -861,26 +963,52 @@ jobs:
 
             - name: Import Secrets
               id: secrets
-              uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4
-              with:
-                  url: ${{ secrets.VAULT_ADDR }}
-                  method: jwt
-                  path: ${{ secrets.VAULT_JWT_PATH }}
-                  role: ${{ secrets.VAULT_JWT_ROLE }}
-                  jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
-                  exportEnv: true
-                  secrets: |
+              env:
+                  VAULT_URL: ${{ secrets.VAULT_ADDR }}
+                  VAULT_JWT_PATH: ${{ secrets.VAULT_JWT_PATH }}
+                  VAULT_JWT_ROLE: ${{ secrets.VAULT_JWT_ROLE }}
+                  VAULT_JWT_AUDIENCE: ${{ secrets.VAULT_JWT_AUDIENCE }}
+                  VAULT_SECRETS: |
                       secret/data/products/infrastructure-experience/ci/common AZURE_CLIENT_ID;
                       secret/data/products/infrastructure-experience/ci/common AZURE_TENANT_ID;
                       secret/data/products/infrastructure-experience/ci/common AZURE_SUBSCRIPTION_ID;
                       secret/data/products/infrastructure-experience/ci/common SLACK_BOT_TOKEN;
+              run: |
+                  set -euo pipefail
+                  audience=""
+                  if [ -n "${VAULT_JWT_AUDIENCE:-}" ]; then
+                    audience="&audience=$(jq -rn --arg a "${VAULT_JWT_AUDIENCE}" '$a|@uri')"
+                  fi
+                  jwt="$(curl -fsS -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}${audience}" | jq -er .value)"
+                  echo "::add-mask::${jwt}"
+                  vault_token="$(jq -n --arg r "${VAULT_JWT_ROLE}" --arg j "${jwt}" '{role: $r, jwt: $j}' \
+                    | curl -fsS -X POST -d @- "${VAULT_URL%/}/v1/auth/${VAULT_JWT_PATH}/login" | jq -er .auth.client_token)"
+                  echo "::add-mask::${vault_token}"
+                  trap 'curl -fsS -X POST -H "X-Vault-Token: ${vault_token}" "${VAULT_URL%/}/v1/auth/token/revoke-self" >/dev/null || true' EXIT
+                  # Each spec line is "<path> <key>" or "<path> <key> | <output name>".
+                  while read -r secret_path key out_name; do
+                    [ -n "${secret_path}" ] || continue
+                    out_name="${out_name:-${key}}"
+                    value="$(curl -fsS -H "X-Vault-Token: ${vault_token}" "${VAULT_URL%/}/v1/${secret_path}" | jq -er --arg k "${key}" '(.data.data // .data)[$k] | strings')"
+                    while IFS= read -r line; do
+                      [ -z "${line}" ] || echo "::add-mask::${line}"
+                    done <<< "${value}"
+                    delimiter="EOF_$(openssl rand -hex 8)"
+                    printf '%s<<%s\n%s\n%s\n' "${out_name}" "${delimiter}" "${value}" "${delimiter}" >> "${GITHUB_OUTPUT}"
+                    printf '%s<<%s\n%s\n%s\n' "${out_name}" "${delimiter}" "${value}" "${delimiter}" >> "${GITHUB_ENV}"
+                  done < <(printf '%s\n' "${VAULT_SECRETS}" | tr ';|' '  ' | sed 's/[[:space:]]\+/ /g')
 
             - name: Azure Login with OIDC
-              uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
-              with:
-                  client-id: ${{ steps.secrets.outputs.AZURE_CLIENT_ID }}
-                  tenant-id: ${{ steps.secrets.outputs.AZURE_TENANT_ID }}
-                  subscription-id: ${{ steps.secrets.outputs.AZURE_SUBSCRIPTION_ID }}
+              env:
+                  AZURE_CLIENT_ID: ${{ steps.secrets.outputs.AZURE_CLIENT_ID }}
+                  AZURE_TENANT_ID: ${{ steps.secrets.outputs.AZURE_TENANT_ID }}
+                  AZURE_SUBSCRIPTION_ID: ${{ steps.secrets.outputs.AZURE_SUBSCRIPTION_ID }}
+              run: |
+                  set -euo pipefail
+                  federated_token="$(curl -fsS -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api://AzureADTokenExchange" | jq -er .value)"
+                  echo "::add-mask::${federated_token}"
+                  az login --service-principal --username "${AZURE_CLIENT_ID}" --tenant "${AZURE_TENANT_ID}" --federated-token "${federated_token}" --allow-no-subscriptions --output none
+                  az account set --subscription "${AZURE_SUBSCRIPTION_ID}"
 
             - name: Check region accessibility
               id: region-check
@@ -1039,11 +1167,9 @@ jobs:
 
             - name: Post Azure Audit Report to Slack
               if: steps.region-check.outputs.region_disabled != 'true' && steps.azure-audit.outputs.UNALLOWLISTED_RG_COUNT > 0
-              uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
-              with:
-                  method: chat.postMessage
-                  token: ${{ steps.secrets.outputs.SLACK_BOT_TOKEN }}
-                  payload: |
+              env:
+                  SLACK_BOT_TOKEN: ${{ steps.secrets.outputs.SLACK_BOT_TOKEN }}
+                  SLACK_PAYLOAD: |
                       {
                         "channel": "${{ steps.slack-channel.outputs.channel }}",
                         "unfurl_links": false,
@@ -1103,6 +1229,20 @@ jobs:
                           }
                         ]
                       }
+              run: |
+                  set -euo pipefail
+                  response="$(printf '%s' "${SLACK_PAYLOAD}" | curl -fsS -X POST https://slack.com/api/chat.postMessage \
+                    -H "Authorization: Bearer ${SLACK_BOT_TOKEN}" -H 'Content-Type: application/json; charset=utf-8' --data-binary @-)"
+                  ok="$(jq -r '.ok' <<< "${response}")"
+                  if [ "${ok}" != "true" ]; then
+                    echo "::error::Slack chat.postMessage failed: $(jq -r '.error // "unknown"' <<< "${response}")"
+                    exit 1
+                  fi
+                  {
+                    echo "ok=${ok}"
+                    echo "ts=$(jq -r '.ts' <<< "${response}")"
+                    echo "channel_id=$(jq -r '.channel' <<< "${response}")"
+                  } >> "${GITHUB_OUTPUT}"
 
     notify-on-failure:
         runs-on: ubuntu-latest

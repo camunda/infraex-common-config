@@ -31,6 +31,13 @@ No path needs a review from a specific team: the repository has no `CODEOWNERS` 
 - `aws_nightly_cleanup.yml` and `azure_nightly_cleanup.yml` run each day and delete old resources in the CI regions and, on Saturday, in the weekly regions. On a PR that changes their files, they log in to the cloud and run with `DRY_RUN=true`. `permanent_resources_audit.yml` lists the resources of the permanent regions each Sunday and posts a summary to Slack. The regions: [README](README.md#region-usage-for-cloud-providers).
 - `crev-review.yml` calls `crev-review-global.yml` of a release when a PR comment is `/crev` or starts with `/crev `.
 
+## GitHub Actions policy
+
+- The SMX team accepts no third-party GitHub Action. In `uses:`, use only `actions/*`, `github/*`, `camunda/*` or a local `./` path. The `forbidden-uses` rule in `.github/zizmor.yml` enforces this in this repository.
+- To replace an Action, use in this order: a `camunda/*` composite action, an `actions/*` action, a plain `run:` step with `gh`, `git` or the tool CLI. Pin the tool version, verify its checksum and add a `# renovate:` annotation.
+- The composite actions here keep their inputs and outputs. They call no other composite action of this repository by a local path, because a caller resolves `./` in its own workspace.
+- The Vault, Slack and Azure login steps are plain `run:` steps: JWT login with `curl` and `jq`, `chat.postMessage` with `curl`, and `az login --federated-token`.
+
 ## Commit rules
 
 - Commit titles and PR titles use Conventional Commits: `type: summary` or `type(scope): summary`, with `!` for a breaking change. Source: the titles of the last 20 commits on `main`. They use the types `feat`, `fix`, `chore` and `ci`, and scopes such as `crev-review-global`, `renovate`, `deps` and `lint`.
