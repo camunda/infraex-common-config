@@ -61,7 +61,7 @@ runs:
               fi
               VAULT_URL="${VAULT_URL%/}"
               # Loopback http is allowed only so that test.sh can use a mock server.
-              if [[ "${VAULT_URL}" != https://* && "${VAULT_URL}" != http://127.0.0.1:* ]]; then
+              if [[ "${VAULT_URL}" != https://* && ! "${VAULT_URL}" =~ ^http://127\.0\.0\.1:[0-9]+$ ]]; then
                 echo "::error::The Vault url must start with https://"
                 exit 1
               fi
