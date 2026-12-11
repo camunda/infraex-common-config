@@ -1,0 +1,114 @@
+---
+name: Import secrets from Vault
+description: |
+    Reads KV secrets from HashiCorp Vault with the GitHub OIDC (JWT) login and exports them as masked
+    environment variables. It replaces `hashicorp/vault-action` for the subset of inputs SMX workflows use.
+    The calling job needs the `id-token: write` permission.
+
+inputs:
+    url:
+        description: The address of the Vault instance.
+        required: true
+    role:
+        description: The Vault role for GitHub OIDC (JWT) authentication.
+        required: true
+    path:
+        description: The Vault auth backend path for GitHub OIDC (JWT) authentication.
+        required: false
+        default: jwt
+    jwt_audience:
+        description: The GitHub OIDC audience for Vault (JWT) authentication.
+        required: true
+    secrets:
+        description: |
+            Secrets to read, separated by `;` or new lines. Each entry is `<kv path> <key>` or
+            `<kv path> <key> | <ENV_NAME>`. KV v2 paths include `data/`, for example
+            `secret/data/team/ci MY_KEY | MY_ENV`. Without a name, the key is the environment variable name.
+        required: true
+
+runs:
+    using: composite
+    steps:
+        - name: Import secrets from Vault
+          shell: bash
+          env:
+              VAULT_URL: ${{ inputs.url }}
+              VAULT_ROLE: ${{ inputs.role }}
+              VAULT_AUTH_PATH: ${{ inputs.path }}
+              VAULT_AUDIENCE: ${{ inputs.jwt_audience }}
+              VAULT_SECRETS: ${{ inputs.secrets }}
+          run: |
+              set -euo pipefail
+
+              if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
+                echo "::error::ACTIONS_ID_TOKEN_REQUEST_URL is not set. Grant 'id-token: write' to the job."
+                exit 1
+              fi
+              VAULT_URL="${VAULT_URL%/}"
+              if [[ "${VAULT_URL}" != https://* ]]; then
+                echo "::error::The Vault url must start with https://"
+                exit 1
+              fi
+
+              oidc_jwt=$(curl --fail --silent --show-error --retry 3 \
+                -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+                --get --data-urlencode "audience=${VAULT_AUDIENCE}" \
+                "${ACTIONS_ID_TOKEN_REQUEST_URL}" | jq -er '.value')
+              echo "::add-mask::${oidc_jwt}"
+
+              vault_token=$(jq -n --arg jwt "${oidc_jwt}" --arg role "${VAULT_ROLE}" '{jwt: $jwt, role: $role}' \
+                | curl --fail --silent --show-error --retry 3 --request POST --data @- \
+                  "${VAULT_URL}/v1/auth/${VAULT_AUTH_PATH#/}/login" | jq -er '.auth.client_token')
+              echo "::add-mask::${vault_token}"
+
+              revoke() {
+                curl --silent --show-error --request POST -H "X-Vault-Token: ${vault_token}" \
+                  "${VAULT_URL}/v1/auth/token/revoke-self" > /dev/null \
+                  || echo "::warning::Could not revoke the Vault token."
+              }
+              trap revoke EXIT
+
+              count=0
+              while IFS= read -r entry; do
+                entry="${entry#"${entry%%[![:space:]]*}"}"
+                [[ -z "${entry}" ]] && continue
+                spec="${entry%%|*}"
+                name=""
+                [[ "${entry}" == *"|"* ]] && name="${entry#*|}"
+                read -r kv_path key extra <<< "${spec}"
+                name=$(echo "${name}" | xargs)
+                if [[ -z "${kv_path}" || -z "${key}" || -n "${extra}" ]]; then
+                  echo "::error::Invalid secrets entry: '${entry}'. Expected '<kv path> <key> [| <ENV_NAME>]'."
+                  exit 1
+                fi
+                name="${name:-${key}}"
+                if [[ ! "${name}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+                  echo "::error::Invalid environment variable name '${name}'."
+                  exit 1
+                fi
+
+                body=$(curl --fail --silent --show-error --retry 3 -H "X-Vault-Token: ${vault_token}" \
+                  "${VAULT_URL}/v1/${kv_path#/}")
+                # KV v2 nests the secret in data.data, KV v1 in data.
+                if ! value=$(jq -er --arg key "${key}" '(.data.data // .data)[$key] | select(. != null)' <<< "${body}"); then
+                  echo "::error::Key '${key}' not found at Vault path '${kv_path}'."
+                  exit 1
+                fi
+
+                while IFS= read -r line; do
+                  [[ -n "${line}" ]] && echo "::add-mask::${line}"
+                done <<< "${value}"
+
+                delimiter="EOF_$(openssl rand -hex 16)"
+                {
+                  echo "${name}<<${delimiter}"
+                  printf '%s\n' "${value}"
+                  echo "${delimiter}"
+                } >> "${GITHUB_ENV}"
+                count=$((count + 1))
+              done < <(printf '%s\n' "${VAULT_SECRETS}" | tr ';' '\n')
+
+              if [[ "${count}" -eq 0 ]]; then
+                echo "::error::The 'secrets' input has no entry."
+                exit 1
+              fi
