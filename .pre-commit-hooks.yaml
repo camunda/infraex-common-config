@@ -174,6 +174,7 @@
       language: script
       files: (\.tf|\.tfvars)$
       exclude: \.terraform/.*$
+      require_serial: true
 
     - id: terraform_tflint
       name: tflint
@@ -182,6 +183,7 @@
       language: script
       files: (\.tf|\.tfvars)$
       exclude: \.terraform/.*$
+      require_serial: true
 
     - id: terraform_docs
       name: terraform-docs
@@ -190,6 +192,7 @@
       language: script
       files: (\.tf|\.terraform\.lock\.hcl)$
       exclude: \.terraform/.*$
+      require_serial: true
 
     - id: go-fmt
       name: gofmt
@@ -204,3 +207,4 @@
       entry: ./pre_commit_hooks/go_hooks.sh mod-tidy
       language: script
       files: (\.go|go\.mod|go\.sum)$
+      require_serial: true
