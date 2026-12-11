@@ -1,73 +1,76 @@
 ---
-default_language_version:
-    # The Go on PATH (the caller's .tool-versions pin, or the runner image Go). lint-global.yml sets
-    # GOTOOLCHAIN only when there is no golang pin and go.mod needs a newer Go than the runner Go.
-    golang: system
 exclude: (^|/)(testdata|fixtures|vendor)/
+# Every hook runs a tool that the job installs from baseline/.tool-versions, or a script of this
+# repository checked out at .infraex-common-config. No hook repository is cloned.
 repos:
-    - repo: https://github.com/camunda/infraex-common-config
-      rev: 3.0.16
+    - repo: local
       hooks:
           - id: action-pin-spacing
+            name: Exactly one space before the version comment of a pinned action
+            language: pygrep
+            entry: uses:\s*\S+@[0-9a-f]{40}["']?(\s{2,}|\t)#
+            files: ^\.github/(workflows/[^/]+|actions/.+/action)\.ya?ml$
 
-    - repo: https://github.com/rhysd/actionlint
-      rev: v1.7.12
-      hooks:
-          - id: actionlint-docker
+          - id: actionlint
+            name: actionlint
+            language: system
+            entry: actionlint
             args: [-ignore=property "workflow_(sha|repository|ref|file_path)" is not defined, -ignore=label "ubuntu-26\.04" is unknown]
+            types: [yaml]
+            files: ^\.github/workflows/
 
-    - repo: https://github.com/zizmorcore/zizmor-pre-commit
-      rev: v1.33.1
-      hooks:
           - id: zizmor
+            name: zizmor
+            language: system
+            entry: zizmor
             args: [--no-progress, --no-config, --min-severity=high]
+            types: [yaml]
+            files: (^|/)(\.github/(workflows/[^/]+|dependabot)\.ya?ml|action\.ya?ml|\.pre-commit-(config|hooks)\.ya?ml)$
+            require_serial: true
 
-    - repo: https://github.com/koalaman/shellcheck-precommit
-      rev: v0.11.0
-      hooks:
           - id: shellcheck
+            name: shellcheck
+            language: system
+            entry: shellcheck
             args: [--norc, --external-sources, --exclude=SC1091]
+            types: [shell]
+            exclude_types: [zsh]
             exclude: \.bats$
+            require_serial: true
 
-    - repo: https://github.com/golangci/golangci-lint
-      rev: v2.15.0
-      hooks:
           - id: golangci-lint-full
+            name: golangci-lint
+            language: system
+            pass_filenames: false
+            files: \.go$|(^|/)go\.(mod|sum)$
             entry: >-
                 bash -c 'config="$PWD/.infraex-common-config/baseline/.golangci.yml" status=0;
                 for module in $(git ls-files -- go.mod "*/go.mod" | grep -Ev "(^|/)(testdata|fixtures|vendor)/");
                 do dir="$(dirname "$module")"; (cd "$dir" && golangci-lint run --config="$config" --path-prefix="$dir" ./...) || status=1; done;
                 exit "$status"'
 
-    - repo: https://github.com/astral-sh/ruff-pre-commit
-      rev: v0.17.6
-      hooks:
           - id: ruff-check
-            args: [--isolated]
+            name: ruff check
+            language: system
+            entry: ruff check --isolated
+            types_or: [python, pyi]
+            require_serial: true
 
-    - repo: local
-      hooks:
           - id: hadolint
             name: hadolint
-            language: docker_image
-            # renovate: datasource=docker depName=ghcr.io/hadolint/hadolint
-            entry: ghcr.io/hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
-            args: [hadolint, --config=.infraex-common-config/baseline/.hadolint.yaml]
+            language: system
+            entry: hadolint --config=.infraex-common-config/baseline/.hadolint.yaml
             types: [dockerfile]
 
           - id: terraform-fmt
             name: terraform fmt
-            language: docker_image
-            # renovate: datasource=docker depName=hashicorp/terraform
-            entry: hashicorp/terraform:1.17.2@sha256:6e9c1e647c31a960dc9b59e13272f9111d90010c10b717f77ffb324767660475
-            args: [fmt, -check, -diff]
+            language: system
+            entry: terraform fmt -check -diff
             files: \.(tf|tfvars|tftest\.hcl|tfmock\.hcl|tfquery\.hcl)$
 
           - id: tflint
             name: tflint
-            language: docker_image
-            # renovate: datasource=docker depName=ghcr.io/terraform-linters/tflint
-            entry: ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc
-            args: [--recursive, --config=/src/.infraex-common-config/baseline/.tflint.hcl]
+            language: system
+            entry: bash -c 'tflint --recursive --config="$PWD/.infraex-common-config/baseline/.tflint.hcl"'
             files: \.tf(\.json)?$
             pass_filenames: false

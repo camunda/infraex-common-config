@@ -87,7 +87,7 @@ jobs:
     lint:
         name: pre-commit
         runs-on: ubuntu-latest
-        # A run that misses both caches installs the asdf toolchain and rebuilds every hook
+        # A run that misses both caches installs the toolchain and rebuilds every hook
         # environment: measured at 8m11 and 8m19 on 2026-08-19, against a 10-minute budget.
         # The margin was thin enough that a slow `apt-get update` took the job over, and a job
         # killed by this timeout counts as cancelled, so the post steps never save what it
@@ -154,18 +154,39 @@ jobs:
                     echo "::notice::This repository has no hook list of its own (.pre-commit-config.yaml). The job baseline runs the central hook list."
                   fi
 
-            # Setup tool cache
-            - name: Install asdf tools
+            # The installer and its tool definitions come from the commit of this workflow, not from
+            # the caller, so a pull request cannot change how the tools are installed.
+            - name: Check the caller does not have the installer folder
               if: steps.hooks.outputs.found == 'true'
-              uses: camunda/infraex-common-config/.github/actions/asdf-install-tooling@7a2e0be760ad1d12263a7dea6fd84382c1446a64 # 3.0.16
+              run: |
+                  set -euo pipefail
+                  if [ -e .infraex-common-config ] || [ -L .infraex-common-config ]; then
+                    echo "::error::The repository has the path .infraex-common-config. The lint job uses that path for its own checkout. Remove .infraex-common-config from the repository."
+                    exit 1
+                  fi
+
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              if: steps.hooks.outputs.found == 'true'
+              with:
+                  repository: ${{ job.workflow_repository }}
+                  ref: ${{ job.workflow_sha }}
+                  path: .infraex-common-config
+                  persist-credentials: false
+
+            - name: Install tools
+              if: steps.hooks.outputs.found == 'true'
+              uses: ./.infraex-common-config/.github/actions/asdf-install-tooling
+
+            # The checkout above must not reach the auto-fix patch, which stages every change. The
+            # folder has to stay: the runner reads the action again in the post-job step.
+            - name: Keep the installer checkout out of git
+              if: steps.hooks.outputs.found == 'true'
+              run: echo '/.infraex-common-config/' >> .git/info/exclude
 
             # What used to stand here was `apt-get install libsqlite3-dev libbz2-dev
             # liblzma-dev`, on every run, ahead of the step above. It cost 3m45 on 2026-08-19
-            # and bought nothing: the -dev packages are build inputs for CPython, and the only
-            # step that builds CPython is the asdf install above, which installs that same list
-            # itself -- a superset of it -- and only when its cache misses. When that cache
-            # hits, the interpreter arrives prebuilt and needs the runtime libraries, which are
-            # base-system packages; ubuntu-24.04 additionally ships libsqlite3-dev already.
+            # and bought nothing: the -dev packages are build inputs for CPython. The interpreter
+            # now comes prebuilt from actions/setup-python, so nothing builds CPython in this job.
             #
             # This assertion replaces the guarantee the apt call was there to provide, at the
             # cost of a subprocess: the three modules whose absence is what a missing build
@@ -175,7 +196,7 @@ jobs:
               run: |
                   set -euo pipefail
                   if ! python3 -c 'import bz2, lzma, sqlite3'; then
-                    echo "::error::python3 is missing bz2, lzma or sqlite3. The interpreter was built without the matching -dev packages: check the library prerequisites installed by asdf-install-tooling."
+                    echo "::error::python3 is missing bz2, lzma or sqlite3. Check the Python that asdf-install-tooling sets up with actions/setup-python."
                     exit 1
                   fi
                   echo "python3 has bz2, lzma and sqlite3"
@@ -197,12 +218,12 @@ jobs:
 
                   expected="$(awk '$1 == "pre-commit" { print $2; exit }' .tool-versions 2>/dev/null || true)"
                   if [ -z "$expected" ]; then
-                    echo "::error::.tool-versions does not pin pre-commit. Add a 'pre-commit <version>' line to this repository's .tool-versions; the asdf step above installs it from there."
+                    echo "::error::.tool-versions does not pin pre-commit. Add a 'pre-commit <version>' line to this repository's .tool-versions; the install step above installs it from there."
                     exit 1
                   fi
 
                   if ! command -v pre-commit >/dev/null 2>&1; then
-                    echo "::error::pre-commit is not installed. The asdf step above should have provided ${expected} from this repository's .tool-versions."
+                    echo "::error::pre-commit is not installed. The install step above should have provided ${expected} from this repository's .tool-versions."
                     exit 1
                   fi
 
@@ -211,7 +232,7 @@ jobs:
                   # one the caller pins, which is the drift inlining exists to remove.
                   actual="$(pre-commit --version | awk '{ print $2 }')"
                   if [ "$actual" != "$expected" ]; then
-                    echo "::error::pre-commit ${actual} is on PATH but .tool-versions pins ${expected}. The asdf install did not take effect."
+                    echo "::error::pre-commit ${actual} is on PATH but .tool-versions pins ${expected}. The tool install did not take effect."
                     exit 1
                   fi
                   echo "pre-commit ${actual} matches .tool-versions"
@@ -484,17 +505,11 @@ jobs:
                   echo "pre_commit=${pinned}" | tee -a "$GITHUB_OUTPUT"
               id: tools
 
-            # Before asdf: a restored asdf cache can hold a go shim that shadows the runner Go.
-            - name: Find the runner Go
-              id: runner-go
-              run: |
-                  set -euo pipefail
-                  if go_bin="$(command -v go)"; then
-                    echo "dir=$(dirname "$go_bin")" | tee -a "$GITHUB_OUTPUT"
-                  fi
-
-            - name: Install asdf tools
-              uses: camunda/infraex-common-config/.github/actions/asdf-install-tooling@7a2e0be760ad1d12263a7dea6fd84382c1446a64 # 3.0.16
+            - name: Install tools
+              uses: ./.infraex-common-config/.github/actions/asdf-install-tooling
+              with:
+                  # The baseline tools first: when both files pin a tool, the first file wins.
+                  tool_versions_files: .infraex-common-config/baseline/.tool-versions,.tool-versions
 
             - name: Check pre-commit matches the caller's .tool-versions
               env:
@@ -503,18 +518,17 @@ jobs:
                   set -euo pipefail
                   actual="$(pre-commit --version 2>/dev/null | awk '{ print $2 }' || true)"
                   if [ "$actual" != "$EXPECTED" ]; then
-                    echo "::error::pre-commit '${actual}' is on PATH but .tool-versions pins ${EXPECTED}. The asdf install did not take effect."
+                    echo "::error::pre-commit '${actual}' is on PATH but .tool-versions pins ${EXPECTED}. The tool install did not take effect."
                     exit 1
                   fi
                   echo "pre-commit ${actual} matches .tool-versions"
 
-            # A caller that pins golang gets that Go. Without a golang pin, the runner image Go can
-            # be older than the caller's go.mod, and golangci-lint built with it refuses the newer
-            # modules. The newest go/toolchain directive of the caller's go.mod files then selects
-            # the toolchain, which Go downloads itself, but only when it is newer than the runner Go.
+            # A caller that pins golang gets that Go from the install step above. Without a golang
+            # pin, the runner image Go can be older than the caller's go.mod, and the Go commands
+            # of the hooks refuse the newer modules. The newest go/toolchain directive of the
+            # caller's go.mod files then selects the toolchain, which Go downloads itself, but only
+            # when it is newer than the runner Go.
             - name: Select the Go for the caller's go.mod
-              env:
-                  RUNNER_GO_DIR: ${{ steps.runner-go.outputs.dir }}
               run: |
                   set -euo pipefail
                   pinned="$(awk '$1 == "golang" { print $2; exit }' .tool-versions 2>/dev/null || true)"
@@ -523,22 +537,11 @@ jobs:
                       echo "::error::Unexpected golang version '${pinned}' in .tool-versions."
                       exit 1
                     fi
-                    # The real Go binary, not the asdf shim. pre-commit builds golangci-lint in
-                    # its clone of the hook repository, where the shim finds no .tool-versions,
-                    # and the shim sets its own GOBIN, so the built binary would not reach the
-                    # hook environment.
-                    goroot="$(ASDF_GOLANG_VERSION="$pinned" asdf where golang)/go"
-                    if [ ! -x "${goroot}/bin/go" ]; then
-                      echo "::error::asdf did not install golang ${pinned} at ${goroot}."
+                    if [ "$(GOTOOLCHAIN=local go env GOVERSION)" != "go${pinned}" ]; then
+                      echo "::error::go ${pinned} is pinned in .tool-versions, but $(GOTOOLCHAIN=local go env GOVERSION) is on PATH."
                       exit 1
                     fi
-                    echo "${goroot}/bin" | tee -a "$GITHUB_PATH"
                   else
-                    # Put the runner Go before any asdf go shim, for this step and the next ones.
-                    if [ -n "$RUNNER_GO_DIR" ]; then
-                      export PATH="${RUNNER_GO_DIR}:${PATH}"
-                      echo "$RUNNER_GO_DIR" | tee -a "$GITHUB_PATH"
-                    fi
                     # Same directories as the baseline exclude; `toolchain default` names no version.
                     # shellcheck disable=SC2016 # '*/go.mod' is a git pathspec, not a shell glob
                     version="$(git ls-files -z -- go.mod '*/go.mod' \

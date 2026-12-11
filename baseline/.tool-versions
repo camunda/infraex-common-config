@@ -1,0 +1,26 @@
+# Tools of the baseline hook list. The job `baseline` of lint-global.yml installs them next to the caller's own
+# .tool-versions, where the pre-commit and golang pins live. Renovate updates these versions.
+
+# renovate: datasource=github-releases depName=rhysd/actionlint extractVersion=^v(?<version>.+)$
+actionlint 1.7.12
+
+# renovate: datasource=github-releases depName=golangci/golangci-lint extractVersion=^v(?<version>.+)$
+golangci-lint 2.15.0
+
+# renovate: datasource=github-releases depName=hadolint/hadolint extractVersion=^v(?<version>.+)$
+hadolint 2.15.1
+
+# renovate: datasource=github-releases depName=astral-sh/ruff
+ruff 0.17.6
+
+# renovate: datasource=github-releases depName=koalaman/shellcheck extractVersion=^v(?<version>.+)$
+shellcheck 0.11.0
+
+# renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.+)$
+terraform 1.17.2
+
+# renovate: datasource=github-releases depName=terraform-linters/tflint extractVersion=^v(?<version>.+)$
+tflint 0.66.0
+
+# renovate: datasource=github-releases depName=zizmorcore/zizmor extractVersion=^v(?<version>.+)$
+zizmor 1.33.1
