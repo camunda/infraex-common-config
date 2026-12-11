@@ -56,7 +56,7 @@ runs:
                 LYCHEE_PATHS=$'.\n*.md\n./**/*.md'
               fi
               mapfile -t paths <<< "${LYCHEE_PATHS}"
-              args=(--config "${LYCHEE_CONFIG}" --verbose --no-progress --output lychee/out.md)
+              args=(--config "${LYCHEE_CONFIG}" --verbose --no-progress --format markdown --output lychee/out.md)
               if [[ "${LYCHEE_CACHE}" == "true" ]]; then
                 args+=(--cache --max-cache-age 1d)
               fi
