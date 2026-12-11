@@ -1,0 +1,45 @@
+---
+name: Matrix outputs - write
+description: |
+    Saves the outputs of one matrix job as an artifact, so that a later job can merge the outputs of all
+    matrix jobs with `camunda/infra-global-github-actions/matrix-outputs-read` (same `matrix-step-name`).
+    It replaces `cloudposse/github-action-matrix-outputs-write` for callers that cannot use third-party
+    actions, and writes the same file format.
+
+inputs:
+    matrix-step-name:
+        description: Name of the output group. The reading job uses the same name. Only `[A-Za-z0-9._-]` is allowed.
+        required: true
+    matrix-key:
+        description: Key of this matrix job in the merged result, for example the name of the matrix entry.
+        required: true
+    outputs:
+        description: |
+            One `name: value` per line. A value ends at the end of its line. Pass values as workflow
+            expressions, for example the output of an earlier step.
+        required: true
+
+outputs:
+    artifact-name:
+        description: Name of the uploaded artifact.
+        value: ${{ steps.write.outputs.artifact-name }}
+
+runs:
+    using: composite
+    steps:
+        - name: Write the outputs file
+          id: write
+          shell: bash
+          env:
+              MATRIX_STEP_NAME: ${{ inputs.matrix-step-name }}
+              MATRIX_KEY: ${{ inputs.matrix-key }}
+              MATRIX_OUTPUTS: ${{ inputs.outputs }}
+              OUT_DIR: ${{ runner.temp }}/matrix-outputs-write
+          run: ${{ github.action_path }}/write.sh
+
+        - name: Upload the outputs file
+          uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+          with:
+              name: ${{ steps.write.outputs.artifact-name }}
+              path: ${{ steps.write.outputs.file }}
+              if-no-files-found: error

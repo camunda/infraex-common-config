@@ -36,6 +36,14 @@ jobs:
               if: ${{ !cancelled() }}
               run: bash .github/actions/asdf-install-tooling/test.sh
 
+            - name: Run the retry tests
+              if: ${{ !cancelled() }}
+              run: bash .github/actions/retry/test.sh
+
+            - name: Run the matrix-outputs-write tests
+              if: ${{ !cancelled() }}
+              run: bash .github/actions/matrix-outputs-write/test.sh
+
     asdf-install-tooling:
         runs-on: ubuntu-latest
         timeout-minutes: 15
@@ -63,3 +71,39 @@ jobs:
                   cd .github/actions/asdf-install-tooling/tests
                   [ "$(jq --version)" = "jq-1.7.1" ]
                   shellcheck --version | grep -q '^version: 0.11.0$'
+
+    composites:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+
+            - name: Retry
+              uses: ./.github/actions/retry
+              with:
+                  command: |
+                      test "$GREETING" = hello
+                  max-attempts: '2'
+                  retry-wait-seconds: '1'
+              env:
+                  GREETING: hello
+
+            - name: Write matrix outputs
+              uses: ./.github/actions/matrix-outputs-write
+              with:
+                  matrix-step-name: composites
+                  matrix-key: entry one
+                  outputs: |
+                      greeting: hello
+
+            - name: Install oc
+              uses: ./.github/actions/install-oc
+              with:
+                  version: '4.20'
+
+            - name: Check oc
+              run: oc version --client

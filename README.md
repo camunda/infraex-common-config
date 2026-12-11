@@ -390,6 +390,20 @@ read the path where the GitHub App private key lives, branch code that exfiltrat
 mint a token regardless. Splitting the jobs removes the token sitting next to the code; it
 does not remove that path. Where it applies, scope the Vault role away from the App key.
 
+## Composite actions that replace third-party actions
+
+SMX repositories may use only `actions/*`, `github/*`, `camunda/*` and local actions. These composite actions replace the third-party actions they used. Each folder has a `README.md` with its inputs.
+
+| Action | Replaces |
+| --- | --- |
+| `azure-login` | `azure/login` (OIDC) |
+| `install-oc` | `redhat-actions/openshift-tools-installer` |
+| `lychee-link-check` | `lycheeverse/lychee-action` and `peter-evans/create-issue-from-file` |
+| `matrix-outputs-write` | `cloudposse/github-action-matrix-outputs-write` (read with `camunda/infra-global-github-actions/matrix-outputs-read`) |
+| `retry` | `nick-fields/retry` |
+| `slack-post-message` | `slackapi/slack-github-action` (`chat.postMessage`) |
+| `teleport-tbot` | `teleport-actions/setup` and `teleport-actions/auth-k8s` |
+
 ## Vault login for callers
 
 The Slack actions (`report-failure-on-slack`, `report-warning-on-slack`) and the workflows

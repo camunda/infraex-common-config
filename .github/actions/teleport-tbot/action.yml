@@ -1,0 +1,102 @@
+---
+name: Teleport kubernetes access with tbot
+description: |
+    Installs the Teleport binaries (checked against the SHA-256 file that Teleport publishes next to the
+    archive), joins the Teleport cluster with the GitHub OIDC token of the job (`tbot`, one-shot), writes a
+    kubeconfig and exports `KUBECONFIG`. It replaces `teleport-actions/setup` and `teleport-actions/auth-k8s`
+    for callers that cannot use third-party actions. The calling job needs `id-token: write`.
+    Keep the Teleport version in the caller, next to a Renovate annotation of the caller's own datasource.
+
+inputs:
+    version:
+        description: Teleport version without the leading `v`, for example `18.11.6`.
+        required: true
+    proxy:
+        description: Address of the Teleport proxy, for example `example.teleport.sh:443`.
+        required: true
+    token:
+        description: Name of the Teleport join token (GitHub join method).
+        required: true
+    kubernetes-cluster:
+        description: Name of the Kubernetes cluster in Teleport.
+        required: true
+    certificate-ttl:
+        description: Lifetime of the generated credentials. Match it to the job duration.
+        default: 1h
+
+outputs:
+    kubeconfig:
+        description: Path of the generated kubeconfig file.
+        value: ${{ steps.auth.outputs.kubeconfig }}
+
+runs:
+    using: composite
+    steps:
+        - name: Install Teleport
+          shell: bash
+          env:
+              TELEPORT_VERSION: ${{ inputs.version }}
+          # the directories are created under RUNNER_TEMP by this step
+          run: |  # zizmor: ignore[github-env]
+              set -euo pipefail
+
+              if [[ ! "${TELEPORT_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]; then
+                echo "::error::Invalid 'version' input '${TELEPORT_VERSION}'."
+                exit 1
+              fi
+              case "$(uname -m)" in
+                x86_64) arch=amd64 ;;
+                aarch64) arch=arm64 ;;
+                *) echo "::error::Unsupported architecture $(uname -m)."; exit 1 ;;
+              esac
+              archive="teleport-v${TELEPORT_VERSION}-linux-${arch}-bin.tar.gz"
+              work_dir="$(mktemp -d "${RUNNER_TEMP}/teleport.XXXXXX")"
+              curl --fail --silent --show-error --location --retry 3 --output "${work_dir}/${archive}" "https://cdn.teleport.dev/${archive}"
+              curl --fail --silent --show-error --location --retry 3 --output "${work_dir}/${archive}.sha256" "https://cdn.teleport.dev/${archive}.sha256"
+              (cd "${work_dir}" && sha256sum --check "${archive}.sha256")
+              mkdir "${work_dir}/bin"
+              tar -xzf "${work_dir}/${archive}" -C "${work_dir}/bin" --strip-components=1
+              echo "${work_dir}/bin" >> "${GITHUB_PATH}"
+
+        - name: Authenticate with Teleport
+          id: auth
+          shell: bash
+          env:
+              TELEPORT_PROXY_ADDRESS: ${{ inputs.proxy }}
+              TELEPORT_TOKEN: ${{ inputs.token }}
+              TELEPORT_KUBERNETES_CLUSTER: ${{ inputs.kubernetes-cluster }}
+              TELEPORT_CERTIFICATE_TTL: ${{ inputs.certificate-ttl }}
+          # the directories are created under RUNNER_TEMP by this step
+          run: |  # zizmor: ignore[github-env]
+              set -euo pipefail
+
+              # The values go into a YAML file: refuse anything that is not a plain token.
+              for name in TELEPORT_PROXY_ADDRESS TELEPORT_TOKEN TELEPORT_KUBERNETES_CLUSTER TELEPORT_CERTIFICATE_TTL; do
+                if [[ ! "${!name}" =~ ^[A-Za-z0-9._:/-]+$ ]]; then
+                  echo "::error::Invalid value for ${name}."
+                  exit 1
+                fi
+              done
+              work_dir="$(mktemp -d "${RUNNER_TEMP}/tbot.XXXXXX")"
+              cat > "${work_dir}/bot-config.yaml" <<TBOT
+              version: v2
+              proxy_server: ${TELEPORT_PROXY_ADDRESS}
+              oneshot: true
+              certificate_ttl: ${TELEPORT_CERTIFICATE_TTL}
+              onboarding:
+                join_method: github
+                token: ${TELEPORT_TOKEN}
+              storage:
+                type: memory
+              outputs:
+                - type: kubernetes
+                  destination:
+                    type: directory
+                    symlinks: try-secure
+                    path: ${work_dir}/out
+                  kubernetes_cluster: ${TELEPORT_KUBERNETES_CLUSTER}
+              TBOT
+              # TELEPORT_PROXY would conflict with proxy_server of the configuration file
+              env -u TELEPORT_PROXY -u TELEPORT_AUTH_SERVER tbot start --config "${work_dir}/bot-config.yaml"
+              echo "kubeconfig=${work_dir}/out/kubeconfig.yaml" >> "${GITHUB_OUTPUT}"
+              echo "KUBECONFIG=${work_dir}/out/kubeconfig.yaml" >> "${GITHUB_ENV}"

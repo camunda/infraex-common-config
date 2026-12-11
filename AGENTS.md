@@ -11,7 +11,7 @@ No path needs a review from a specific team: the repository has no `CODEOWNERS` 
   - `.github/workflows/crev-review.yml`: created by camunda/infraex-terraform. Source: [crev review](README.md#crev-review). Renovate updates its release pin.
   - `.github/workflows/scripts/`: the scripts of the cleanup workflows and the two Renovate checkers of `lint-global.yml`.
   - `.github/workflows/scripts/tests/`: test scripts, stubs and fixtures of those scripts.
-- `.github/actions/`: the composite actions `asdf-install-tooling`, `report-failure-on-slack` and `report-warning-on-slack`. Each `README.md` there is written by the pre-commit hook `update-action-readmes-docker`.
+- `.github/actions/`: the composite actions `asdf-install-tooling`, `report-failure-on-slack`, `report-warning-on-slack`, and the replacements of third-party actions: `azure-login`, `install-oc`, `lychee-link-check`, `matrix-outputs-write`, `retry`, `slack-post-message` and `teleport-tbot`. The tests of `retry` and `matrix-outputs-write` are `test.sh` in their folders, run by `test.yml`. Each `README.md` there is written by the pre-commit hook `update-action-readmes-docker`.
 - `.github/config/`: `cloud_nuke_exclusions.yml` of the AWS cleanup, `permanent_resources_audit_cloud_nuke.yml` (AWS) and `permanent_resources_azure_allowlist.yml` (Azure) of the audit.
 - `.github/renovate.json5`: the Renovate config of this repository. It extends `default.json5`.
 - `.github/zizmor.yml`: the configuration of the `zizmor` hook in `.pre-commit-config.yaml`.
@@ -30,6 +30,10 @@ No path needs a review from a specific team: the repository has no `CODEOWNERS` 
 - A job that runs repository code holds no write credential. `commit-patch-global.yml` applies the patch of such a job and commits it with an App token. See [CI trust boundary](README.md#ci-trust-boundary).
 - `aws_nightly_cleanup.yml` and `azure_nightly_cleanup.yml` run each day and delete old resources in the CI regions and, on Saturday, in the weekly regions. On a PR that changes their files, they log in to the cloud and run with `DRY_RUN=true`. `permanent_resources_audit.yml` lists the resources of the permanent regions each Sunday and posts a summary to Slack. The regions: [README](README.md#region-usage-for-cloud-providers).
 - `crev-review.yml` calls `crev-review-global.yml` of a release when a PR comment is `/crev` or starts with `/crev `.
+
+## GitHub Actions policy
+
+- `uses:` may reference only `actions/*`, `github/*`, `camunda/*` and local `./` actions. SMX does not accept other third-party actions. A composite action here replaces a third-party action with `run:` steps that use a pinned, checksum-verified, Renovate-tracked tool.
 
 ## Commit rules
 
