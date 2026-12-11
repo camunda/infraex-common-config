@@ -595,7 +595,7 @@ jobs:
                   min-severity: high
                   config: ${{ runner.temp }}/zizmor.yml
                   advanced-security: false
-                  annotations: true
+                  annotations: false
 
     autofix-apply:
         name: Commit pre-commit fixes
