@@ -11,12 +11,12 @@ inputs:
         description: Name of the output group. The reading job uses the same name. Only `[A-Za-z0-9._-]` is allowed.
         required: true
     matrix-key:
-        description: Key of this matrix job in the merged result, for example `${{ matrix.distro.name }}`.
+        description: Key of this matrix job in the merged result, for example the name of the matrix entry.
         required: true
     outputs:
         description: |
-            One `name: value` per line. A value ends at the end of its line. Pass values as expressions,
-            for example `kubeconfig: ${{ steps.export.outputs.file }}`.
+            One `name: value` per line. A value ends at the end of its line. Pass values as workflow
+            expressions, for example the output of an earlier step.
         required: true
 
 outputs:

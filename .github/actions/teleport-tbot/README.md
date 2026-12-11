@@ -6,8 +6,7 @@ Installs the Teleport binaries (checked against the SHA-256 file that Teleport p
 archive), joins the Teleport cluster with the GitHub OIDC token of the job (`tbot`, one-shot), writes a
 kubeconfig and exports `KUBECONFIG`. It replaces `teleport-actions/setup` and `teleport-actions/auth-k8s`
 for callers that cannot use third-party actions. The calling job needs `id-token: write`.
-Keep the Teleport version in the caller with a Renovate annotation, for example
-`# renovate: datasource=custom.teleport-camunda depName=teleport`.
+Keep the Teleport version in the caller, next to a Renovate annotation of the caller's own datasource.
 
 
 ## Inputs

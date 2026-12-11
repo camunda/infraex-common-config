@@ -13,8 +13,8 @@ actions, and writes the same file format.
 | name | description | required | default |
 | --- | --- | --- | --- |
 | `matrix-step-name` | <p>Name of the output group. The reading job uses the same name. Only <code>[A-Za-z0-9._-]</code> is allowed.</p> | `true` | `""` |
-| `matrix-key` | <p>Key of this matrix job in the merged result, for example <code>${{ matrix.distro.name }}</code>.</p> | `true` | `""` |
-| `outputs` | <p>One <code>name: value</code> per line. A value ends at the end of its line. Pass values as expressions, for example <code>kubeconfig: ${{ steps.export.outputs.file }}</code>.</p> | `true` | `""` |
+| `matrix-key` | <p>Key of this matrix job in the merged result, for example the name of the matrix entry.</p> | `true` | `""` |
+| `outputs` | <p>One <code>name: value</code> per line. A value ends at the end of its line. Pass values as workflow expressions, for example the output of an earlier step.</p> | `true` | `""` |
 
 
 ## Outputs
@@ -40,14 +40,14 @@ This action is a `composite` action.
     # Default: ""
 
     matrix-key:
-    # Key of this matrix job in the merged result, for example `${{ matrix.distro.name }}`.
+    # Key of this matrix job in the merged result, for example the name of the matrix entry.
     #
     # Required: true
     # Default: ""
 
     outputs:
-    # One `name: value` per line. A value ends at the end of its line. Pass values as expressions,
-    # for example `kubeconfig: ${{ steps.export.outputs.file }}`.
+    # One `name: value` per line. A value ends at the end of its line. Pass values as workflow
+    # expressions, for example the output of an earlier step.
     #
     # Required: true
     # Default: ""
