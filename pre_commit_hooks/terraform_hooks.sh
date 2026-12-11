@@ -29,7 +29,8 @@ while IFS= read -r dir; do
     docs) terraform-docs "${tool_args[@]}" "$dir" > /dev/null || status=1 ;;
     tflint)
       # tflint resolves relative config paths and modules from its working directory.
-      (cd "$dir" && tflint "${tool_args[@]}") || status=1
+      # Like the replaced hook, install the plugins named in the tflint config before the run.
+      (cd "$dir" && tflint --init "${tool_args[@]}" > /dev/null && tflint "${tool_args[@]}") || status=1
       ;;
     *) echo "unknown command: $cmd" >&2; exit 2 ;;
   esac

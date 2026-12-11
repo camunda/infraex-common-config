@@ -56,6 +56,7 @@ jobs:
               run: |
                   set -euo pipefail
                   [ "$(jq --version)" = "jq-1.7.1" ]
+                  aws --version | grep -q '^aws-cli/2.43.4 '
                   shellcheck --version | grep -q '^version: 0.11.0$'
 
     tool-definitions:

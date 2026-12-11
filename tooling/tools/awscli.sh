@@ -3,7 +3,7 @@
 if [ "$OS" = darwin ]; then UNMANAGED="the macOS build is a signed .pkg that needs root: install it from https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html"; fi
 URL="https://awscli.amazonaws.com/awscli-exe-linux-${MACHINE}-${VERSION}.zip"
 SUM="none:AWS publishes only a GPG signature for this zip"
-FORMAT=custom BINS="aws"
+FORMAT=custom BINS="bin/aws"
 install_custom() { # $1 = install dir
   local tmp; tmp="$(mktemp -d)"
   fetch "$URL" "$tmp/awscli.zip"

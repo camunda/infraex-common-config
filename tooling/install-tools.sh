@@ -52,14 +52,33 @@ case "$ARCH" in
   *) echo "unsupported architecture: $ARCH" >&2; exit 1 ;;
 esac
 
+# Capitalised OS name (Linux, Darwin) and the Rust target triple of release builds; libc is gnu or musl.
+# shellcheck disable=SC2034 # read by the tool definitions
+OS_CAP="$(printf '%s' "$OS" | awk '{print toupper(substr($0,1,1)) substr($0,2)}')"
+rust_target() { # libc
+  case "$OS-$ARCH" in
+    linux-amd64) echo "x86_64-unknown-linux-$1" ;;
+    linux-arm64) echo "aarch64-unknown-linux-$1" ;;
+    darwin-amd64) echo "x86_64-apple-darwin" ;;
+    darwin-arm64) echo "aarch64-apple-darwin" ;;
+  esac
+}
+
 say() { printf '==> %s\n' "$*"; }
 fail() { printf '::error::%s\n' "$*" >&2; exit 1; }
 # Hash $1 with the algorithm that matches the length of the expected digest $2 (sha256 or sha512).
-digest() { shasum -a $(( ${#2} == 128 ? 512 : 256 )) "$1" | awk '{print $1}'; }
+digest() {
+  local bits=$(( ${#2} == 128 ? 512 : 256 ))
+  if command -v "sha${bits}sum" > /dev/null; then "sha${bits}sum" "$1"; else shasum -a "$bits" "$1"; fi | awk '{print $1}'
+}
 fetch() { curl --fail --silent --show-error --location --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 900 -o "$2" "$1"; }
 
 # Load tools/<tool>.sh in a clean state. Definitions set: URL, FORMAT, BINS and SUM (see README).
 load() {
+  # The tool name and the version come from a file that a pull request can change: they end up in
+  # paths and URLs, so only plain characters pass.
+  [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || fail "Invalid tool name '$1' in .tool-versions"
+  [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || fail "Invalid version '$2' for $1 in .tool-versions"
   URL='' FORMAT='' BINS='' SUM='' PKG='' UNMANAGED='' ASSET=''
   [ -f "$DEFS/$1.sh" ] || fail "No installer definition for '$1'. Add tooling/tools/$1.sh."
   # shellcheck disable=SC2034 # read by the tool definitions
@@ -99,12 +118,19 @@ raw_sum() {
   esac
 }
 
+unverified() {
+  [ "${CAMUNDA_TOOLS_REQUIRE_CHECKSUM:-0}" != 1 ] || fail "$tool $version: the vendor publishes no checksum (${SUM#none:}) and CAMUNDA_TOOLS_REQUIRE_CHECKSUM=1"
+  echo "::warning::$tool $version: no checksum to verify (${SUM#none:}); trusting TLS to the vendor."
+}
+
 link_bins() { # tool dir
   local entry src name
   mkdir -p "$BIN"
   for entry in $BINS; do
     name="${entry##*/}"
-    src="$(find "$2" \( -type f -o -type l \) -path "*/${entry}" | head -n 1)"
+    # The exact path wins; otherwise search below a top-level directory of the archive (helm/linux-arm64/helm).
+    src="$2/${entry}"
+    [ -e "$src" ] || src="$(find "$2" \( -type f -o -type l \) -path "*/${entry}" | head -n 1)"
     [ -n "$src" ] || fail "$1: binary '$entry' not found in $2"
     chmod +x "$src" 2> /dev/null || true
     # When several files pin different versions of a tool, the first file on the command line wins.
@@ -141,6 +167,7 @@ install_one() { # tool version
         BINS_ROOT="$dir/node_modules/.bin"
         ;;
       custom)
+        case "$SUM" in none:*) unverified ;; esac
         install_custom "$dir" # defined by the tool file
         BINS_ROOT="$dir"
         ;;
@@ -150,10 +177,8 @@ install_one() { # tool version
         if [ -n "$sum" ]; then
           actual="$(digest "$tmp/$ASSET" "$sum")"
           [ "$actual" = "$sum" ] || fail "$tool $version: checksum mismatch for $ASSET (expected $sum, got $actual)"
-        elif [ "${CAMUNDA_TOOLS_REQUIRE_CHECKSUM:-0}" = 1 ]; then
-          fail "$tool $version: the vendor publishes no checksum (${SUM#none:}) and CAMUNDA_TOOLS_REQUIRE_CHECKSUM=1"
         else
-          echo "::warning::$tool $version: no checksum to verify (${SUM#none:}); trusting TLS to the vendor."
+          unverified
         fi
         case "$FORMAT" in
           raw) cp "$tmp/$ASSET" "$dir/${BINS%% *}" ;;

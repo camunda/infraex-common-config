@@ -51,6 +51,11 @@ rm -rf "$TMP/root"
 run -f "$TMP/tv-system" > /dev/null 2>&1
 [ ! -e "$TMP/root/bin/hello" ] || fail "system pin was installed"
 
+printf '../../etc 1.0.0\n' > "$TMP/tv-traversal"
+if run -f "$TMP/tv-traversal" > /dev/null 2>&1; then fail "a path in the tool name was accepted"; fi
+printf 'hello ../1.0\n' > "$TMP/tv-badver"
+if run -f "$TMP/tv-badver" > /dev/null 2>&1; then fail "a path in the version was accepted"; fi
+
 printf 'nosuchtool 1.0.0\n' > "$TMP/tv-unknown"
 if run -f "$TMP/tv-unknown" > /dev/null 2>&1; then fail "an unknown tool was accepted"; fi
 
