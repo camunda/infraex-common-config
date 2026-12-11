@@ -1,31 +1,24 @@
 ---
-name: Install asdf and tools
+name: Install tools from .tool-versions
 description: |
-    Install asdf and all tools listed in the .tool-versions file.
-    This action will:
-      - Check if the tools are present in the cache, otherwise it will:
-      - Download and verify the asdf binary
-      - Extract and install it in ~/.local/bin
-      - Install each plugin listed in .tool-versions at the commit pinned in plugins.lock
-      - Install the required tool versions using asdf
-      - Cache the installed tools
-
-    plugins.lock has one line for each plugin: name, repository, branch and commit. On every run,
-    also after a full cache hit, the action removes the plugins that no .tool-versions file names
-    and checks out each named plugin at its pinned commit. A plugin that is not in the file stops
-    the job. Renovate moves each commit to the head of its branch.
-
+    Install the tools pinned in the .tool-versions files, without asdf and without asdf plugins.
+    Each tool comes from its vendor's own release channel, checked against the vendor's checksum
+    when one is published (see tooling/README.md). The action:
+      - Installs Python with actions/setup-python when a file pins python
+      - Restores the tools from the cache when the files and the installer are unchanged
+      - Otherwise runs tooling/install-tools.sh, then caches ~/.camunda-tools
+      - Puts ~/.camunda-tools/bin on PATH
+    The action keeps its historical name and inputs so existing callers do not change.
 
 inputs:
     version:
-        description: asdf version
-        # renovate: datasource=github-tags depName=asdf-vm/asdf
-        default: v0.20.2
+        description: Deprecated and ignored. asdf is no longer installed.
+        default: ''
     os:
         description: Target OS (linux or darwin)
         default: linux
     arch:
-        description: Target architecture (amd64, arm64, etc.). Default will try to detect runner arch.
+        description: Target architecture (amd64 or arm64). Default will try to detect runner arch.
         default: auto
     cache:
         description: Use cache for tools installed
@@ -41,340 +34,116 @@ runs:
           id: detect-arch
           shell: bash
           run: |
-              # Every input below ends up either in $GITHUB_OUTPUT, which is line-oriented, or
-              # in a download URL. Checking them here, once, is what keeps each consumer safe;
-              # sanitising per use means remembering to do it again next time one is added.
-              if [[ ! "${INPUTS_VERSION}" =~ ^[A-Za-z0-9._-]+$ ]]; then
-                echo "Invalid 'version' input: expected [A-Za-z0-9._-]+, got: ${INPUTS_VERSION}" >&2
-                exit 1
-              fi
+              # Every input below ends up in $GITHUB_OUTPUT, which is line-oriented, or in a
+              # download URL. Checking them here, once, keeps every later step safe.
               if [[ ! "${INPUTS_OS}" =~ ^(linux|darwin)$ ]]; then
                 echo "Invalid 'os' input: expected linux or darwin, got: ${INPUTS_OS}" >&2
                 exit 1
               fi
 
               if [[ "${INPUTS_ARCH}" == "auto" ]]; then
-                ARCH=$(uname -m)
-                case "$ARCH" in
+                case "$(uname -m)" in
                   x86_64) ARCH="amd64" ;;
-                  aarch64) ARCH="arm64" ;;
-                  *) echo "Unsupported architecture: $ARCH"; exit 1 ;;
+                  aarch64 | arm64) ARCH="arm64" ;;
+                  *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
                 esac
-                echo "Detected architecture: $ARCH"
-              else
+              elif [[ "${INPUTS_ARCH}" =~ ^(amd64|arm64)$ ]]; then
                 ARCH="${INPUTS_ARCH}"
-                # Validated here rather than at each use: this value is written to
-                # $GITHUB_OUTPUT and read back by two later steps, so a newline in it would
-                # define extra step outputs, and a shell metacharacter would travel with it.
-                # Constraining it once at the source makes every consumer safe.
-                if [[ ! "$ARCH" =~ ^[A-Za-z0-9_-]+$ ]]; then
-                  echo "Invalid 'arch' input: expected [A-Za-z0-9_-]+, got: ${ARCH}" >&2
-                  exit 1
-                fi
+              else
+                echo "Invalid 'arch' input: expected amd64 or arm64, got: ${INPUTS_ARCH}" >&2
+                exit 1
               fi
               echo "arch=$ARCH" | tee -a "$GITHUB_OUTPUT"
           env:
               INPUTS_ARCH: ${{ inputs.arch }}
               INPUTS_OS: ${{ inputs.os }}
-              INPUTS_VERSION: ${{ inputs.version }}
+
+        - name: Find the Python version to install
+          id: python
+          shell: bash
+          run: |
+              # Python has no vendor binary for Linux, so actions/setup-python provides it.
+              # The first file that pins python decides.
+              version=""
+              IFS=',' read -r -a tool_versions_files <<< "${INPUTS_TOOL_VERSIONS_FILES}"
+              for tool_file in "${tool_versions_files[@]}"; do
+                [ -f "$tool_file" ] || { echo "::error::${tool_file} not found, please check your inputs."; exit 1; }
+                version="$(awk '$1 == "python" {print $2; exit}' "$tool_file")"
+                [ -z "$version" ] || break
+              done
+              if [[ -n "$version" && ! "$version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+                echo "::error::Unsupported python version '${version}' in .tool-versions." >&2
+                exit 1
+              fi
+              echo "version=${version}" | tee -a "$GITHUB_OUTPUT"
+          env:
+              INPUTS_TOOL_VERSIONS_FILES: ${{ inputs.tool_versions_files }}
+
+        - name: Set up Python
+          if: ${{ steps.python.outputs.version != '' }}
+          uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+          with:
+              python-version: ${{ steps.python.outputs.version }}
 
         - name: Compute cache key
           id: cache-key
           shell: bash
           run: |
-              WEEK_NUMBER="$(date +%V)"
-
-              COMBINED_HASHES=""
-
-              # Loop over each .tool-versions file, generate a hash for each one, and combine them
-              IFS=',' read -r -a tool_versions_files <<< "${INPUTS_TOOL_VERSIONS_FILES}"
-              for tool_file in "${tool_versions_files[@]}"; do
-                if [ -f "$tool_file" ]; then
-                  FILE_HASH=$(sha256sum "$tool_file" | awk '{print $1}')
-                  COMBINED_HASHES="${COMBINED_HASHES}${FILE_HASH}"
-                fi
-              done
-              COMBINED_HASHES="${COMBINED_HASHES}$(sha256sum "$PLUGINS_LOCK" | awk '{print $1}')"
-
-              # Now generate a final hash of the combined hashes (this is the "hash of hashes")
-              FINAL_HASH=$(echo -n "$COMBINED_HASHES" | sha256sum | awk '{print $1}')
-
-              # Emitted as three values, not one, because the fallbacks below are prefixes of
-              # the primary key and every consumer has to agree on where they cut.
-              PREFIX="${RUNNER_OS}-${DETECTED_ARCH}-${INPUTS_VERSION}-tooling-pinned-"
-              echo "cache_key=${PREFIX}${FINAL_HASH}-week-${WEEK_NUMBER}" | tee -a "$GITHUB_OUTPUT"
-              echo "cache_key_tools_prefix=${PREFIX}${FINAL_HASH}-" | tee -a "$GITHUB_OUTPUT"
-              echo "cache_key_any_prefix=${PREFIX}" | tee -a "$GITHUB_OUTPUT"
-              echo "cache_asdf_path=$HOME/.asdf" | tee -a "$GITHUB_OUTPUT"
-              echo "cache_asdf_bin_path=$HOME/.local/bin/asdf" | tee -a "$GITHUB_OUTPUT"
+              # The key covers what decides the result: the pinned versions, the installer and its
+              # definitions, the platform and the Python the virtualenvs were built on.
+              hash=$(
+                {
+                  IFS=',' read -r -a tool_versions_files <<< "${INPUTS_TOOL_VERSIONS_FILES}"
+                  for tool_file in "${tool_versions_files[@]}"; do cat "$tool_file"; done
+                  find "${TOOLING_DIR}" -type f | LC_ALL=C sort | xargs cat
+                  python3 --version 2>&1 || true
+                } | sha256sum | awk '{print $1}'
+              )
+              echo "cache_key=camunda-tools-${RUNNER_OS}-${DETECTED_ARCH}-${hash}" | tee -a "$GITHUB_OUTPUT"
           env:
-              # This output carries `inputs.arch` whenever the caller supplied one. detect-arch
-              # constrains it to [A-Za-z0-9_-]+, and passing it through env keeps it out of the
-              # script text regardless — the two together, not either alone.
               DETECTED_ARCH: ${{ steps.detect-arch.outputs.arch }}
               INPUTS_TOOL_VERSIONS_FILES: ${{ inputs.tool_versions_files }}
-              INPUTS_VERSION: ${{ inputs.version }}
-              PLUGINS_LOCK: ${{ github.action_path }}/plugins.lock
+              TOOLING_DIR: ${{ github.action_path }}/../../../tooling
 
-        - name: Check if asdf cache exists
-          id: cache-asdf-check
+        - name: Restore tools from cache
+          id: cache-tools-restore
           if: ${{ inputs.cache == 'true' }}
           uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
           with:
-              path: |
-                  ${{ steps.cache-key.outputs.cache_asdf_path }}
-                  ${{ steps.cache-key.outputs.cache_asdf_bin_path }}
-              # invalidate the cache every week as we might need dependencies of the packages
+              path: ~/.camunda-tools
               key: ${{ steps.cache-key.outputs.cache_key }}
-              # The weekly segment used to make this key unreachable from one Monday to the
-              # next, and the tools hash made a single version bump throw the whole toolchain
-              # away -- 4m23 of recompiling on 2026-08-19, dominated by CPython. Neither is
-              # necessary: a non-exact restore leaves `cache-hit` false, so the install steps
-              # below still run and `asdf install` adds whatever the restored ~/.asdf is
-              # missing. Falling back first to the same tools from another week, then to any
-              # toolchain at all, turns a full rebuild into installing the delta.
-              restore-keys: |
-                  ${{ steps.cache-key.outputs.cache_key_tools_prefix }}
-                  ${{ steps.cache-key.outputs.cache_key_any_prefix }}
-
-        # The key only proves a cache entry with this name exists, not that it holds every
-        # version in .tool-versions: an exact-key entry holding python 3.14.8 and 3.15.0 for a
-        # file pinning 3.14.9 made jobs fail with `No version is set for command python3`
-        # (exit 126). An exact hit that fails this check falls through to the normal install.
-        - name: Verify restored tools match .tool-versions
-          id: verify-restored
-          # Any restored entry, not only an exact hit: a prefix match can hold a Python without ssl too.
-          if: ${{ inputs.cache == 'true' && steps.cache-asdf-check.outputs.cache-matched-key != '' }}
-          shell: bash
-          run: |
-              if missing=$("${ACTION_PATH}/verify-tools.sh"); then
-                echo "complete=true" | tee -a "$GITHUB_OUTPUT"
-              else
-                echo "::warning::Restored cache is incomplete, reinstalling. Missing: $(echo "$missing" | paste -sd, -)"
-                echo "complete=false" | tee -a "$GITHUB_OUTPUT"
-              fi
-          env:
-              ACTION_PATH: ${{ github.action_path }}
-              INPUTS_TOOL_VERSIONS_FILES: ${{ inputs.tool_versions_files }}
-              PURGE_BROKEN: '1'
-
-        # Some ASDF packages require Python to be compiled with lzma support
-        # including e.g. azure cli, keep it aligned with https://github.com/camunda/keycloak/blob/main/.github/workflows/build-images.yml#L299-L308
-        - name: Install library preqrequisites
-          if: ${{ inputs.cache == 'false' || steps.verify-restored.outputs.complete != 'true' }}
-          shell: bash
-          # `apt-get update` reads archive.ubuntu.com, which stalls rather than fails: on
-          # 2026-08-19 the identical call in lint-global hung for over nine minutes in four
-          # runs and was killed by the job timeout. apt's own retries do not cover a hung
-          # connection, so the attempt is bounded externally and retried.
-          run: |
-              set -euo pipefail
-
-              for attempt in 1 2 3; do
-                if sudo timeout 180 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update; then
-                  break
-                fi
-                if [ "$attempt" -eq 3 ]; then
-                  echo "::error::apt-get update failed or hung on three attempts."
-                  exit 1
-                fi
-                echo "::warning::apt-get update failed or hung (attempt ${attempt}/3), retrying."
-                sleep 5
-              done
-
-              sudo apt-get install -y build-essential git libexpat1-dev libssl-dev zlib1g-dev \
-                  libncurses5-dev libbz2-dev liblzma-dev \
-                  libsqlite3-dev libffi-dev tcl-dev linux-headers-generic libgdbm-dev \
-                  libreadline-dev tk tk-dev
-
-        - name: Install asdf when no cache hit
-          id: install
-          shell: bash
-          if: ${{ inputs.cache == 'false' || steps.verify-restored.outputs.complete != 'true' }}
-          run: |
-              set -euxo pipefail
-
-              # Variables
-              FILE_NAME="asdf-${INPUTS_VERSION}-${INPUTS_OS}-${DETECTED_ARCH}.tar.gz"
-              DOWNLOAD_URL="https://github.com/asdf-vm/asdf/releases/download/${INPUTS_VERSION}/${FILE_NAME}"
-              MD5_URL="${DOWNLOAD_URL}.md5"
-
-              echo "Installing asdf ${INPUTS_VERSION} ($DOWNLOAD_URL)"
-
-              # Update destination
-              mkdir -p "$HOME/.local/bin"
-
-              # Download asdf binary and checksum
-              # --fail turns an HTTP error into a curl error instead of saving the error
-              # page: a GitHub 504 used to be written to asdf.md5 and only surfaced as
-              # "md5sum: no properly formatted checksum lines found". --retry-all-errors
-              # retries those, and transfer errors, with backoff.
-              curl --fail --location --retry 5 --retry-delay 5 --retry-all-errors --max-time 120 -o /tmp/asdf.tar.gz "$DOWNLOAD_URL"
-              curl --fail --location --retry 5 --retry-delay 5 --retry-all-errors --max-time 60 -o /tmp/asdf.md5 "$MD5_URL"
-
-              # Verify MD5 checksum
-              CHECKSUM=$(awk '{print $1}' /tmp/asdf.md5)
-              echo "$CHECKSUM  /tmp/asdf.tar.gz" | md5sum -c -
-
-              # Extract and install
-              tar -xzf /tmp/asdf.tar.gz -C "$HOME/.local/bin"
-              chmod +x "$HOME/.local/bin/asdf"
-          env:
-              DETECTED_ARCH: ${{ steps.detect-arch.outputs.arch }}
-              INPUTS_VERSION: ${{ inputs.version }}
-              INPUTS_OS: ${{ inputs.os }}
-
-        - name: Add asdf path to the action path
-          shell: bash
-          # Putting asdf on PATH is the whole point of this action. Both values are fixed
-          # paths derived from $HOME, not from action inputs or event data, so there is no
-          # attacker-controlled component to smuggle in here.
-          run: | # zizmor: ignore[github-env]
-              echo "$HOME/.local/bin" | tee -a "$GITHUB_PATH"
-              echo "${ASDF_DATA_DIR:-$HOME/.asdf}/shims" | tee -a "$GITHUB_PATH"
-
-        - name: Pin asdf plugins to plugins.lock
-          id: plugins-pin
-          shell: bash
-          run: |
-              set -euxo pipefail
-
-              required_plugins=()
-              IFS=',' read -r -a tool_versions_files <<< "${INPUTS_TOOL_VERSIONS_FILES}"
-              for tool_file in "${tool_versions_files[@]}"; do
-                if [ ! -f "$tool_file" ]; then
-                  echo "Error: ${tool_file} not found, please check your inputs."
-                  exit 1
-                fi
-                mapfile -t -O "${#required_plugins[@]}" required_plugins < <(awk '!/^#/ && NF {print $1}' "$tool_file")
-              done
-
-              plugins_root="${ASDF_DATA_DIR:-$HOME/.asdf}/plugins"
-              for plugin_dir in "$plugins_root"/*; do
-                [ -d "$plugin_dir" ] || continue
-                case " ${required_plugins[*]} " in
-                  *" $(basename "$plugin_dir") "*) ;;
-                  *)
-                    echo "Removing asdf plugin $(basename "$plugin_dir"), which no .tool-versions file names"
-                    rm -rf "$plugin_dir"
-                    ;;
-                esac
-              done
-
-              echo "Pinning asdf plugins to the commits in ${PLUGINS_LOCK}"
-              for plugin in "${required_plugins[@]}"; do
-                url=""
-                commit=""
-                read -r url commit < <(awk -v name="$plugin" '$1 == name {print $2, $4; exit}' "$PLUGINS_LOCK") || true
-                if [ -z "$commit" ]; then
-                  echo "::error::asdf plugin ${plugin} has no pinned commit in ${PLUGINS_LOCK}."
-                  exit 1
-                fi
-                plugin_dir="${plugins_root}/${plugin}"
-                if [ "$(git -C "$plugin_dir" rev-parse HEAD 2>/dev/null || true)" = "$commit" ] \
-                  && changes=$(git -C "$plugin_dir" status --porcelain) && [ -z "$changes" ]; then
-                  echo "Plugin ${plugin} already at ${commit}"
-                  continue
-                fi
-                for attempt in 1 2 3; do
-                  rm -rf "$plugin_dir"
-                  if timeout --kill-after=30s 5m git clone --quiet --no-checkout "$url" "$plugin_dir" \
-                    && git -C "$plugin_dir" checkout --quiet --detach "$commit"; then
-                    break
-                  else
-                    clone_status=$?
-                  fi
-                  if [ "$attempt" -eq 3 ]; then
-                    echo "::error::Cloning asdf plugin ${plugin} failed or timed out on three attempts (exit ${clone_status})."
-                    exit "$clone_status"
-                  fi
-                  retry_delay=$((10 * 3 ** (attempt - 1)))
-                  echo "::warning::Cloning asdf plugin ${plugin} failed or timed out (attempt ${attempt}/3, exit ${clone_status}), retrying in ${retry_delay}s."
-                  sleep "$retry_delay"
-                done
-              done
-          env:
-              INPUTS_TOOL_VERSIONS_FILES: ${{ inputs.tool_versions_files }}
-              PLUGINS_LOCK: ${{ github.action_path }}/plugins.lock
 
         - name: Install tools from .tool-versions
-          id: tools-plugins-install
-          if: ${{ inputs.cache == 'false' || steps.verify-restored.outputs.complete != 'true' }}
+          id: install
+          if: ${{ inputs.cache != 'true' || steps.cache-tools-restore.outputs.cache-hit != 'true' }}
           shell: bash
           run: |
-              set -euxo pipefail
-
-              asdf current
-
+              set -euo pipefail
+              args=()
               IFS=',' read -r -a tool_versions_files <<< "${INPUTS_TOOL_VERSIONS_FILES}"
-              for tool_file in "${tool_versions_files[@]}"; do
-                if [ -f "$tool_file" ]; then
-                  tool_file_dir=$(dirname "$tool_file")
-                  tool_file_file=$(basename "$tool_file")
-                  echo "Changing directory to $tool_file_dir"
-                  cd "$tool_file_dir" || { echo "Failed to change directory to $tool_file_dir"; exit 1; }
-
-                  # Install the tools specified in the current .tool-versions file
-                  # A cold install including Python takes about seven minutes. Allow headroom,
-                  # but bound stalled downloads; retries skip versions already installed.
-                  for attempt in 1 2 3; do
-                    if timeout --kill-after=30s 15m asdf install; then
-                      break
-                    else
-                      install_status=$?
-                    fi
-                    if [ "$attempt" -eq 3 ]; then
-                      echo "::error::asdf install failed or timed out on three attempts (exit ${install_status})."
-                      exit "$install_status"
-                    fi
-                    retry_delay=$((10 * 3 ** (attempt - 1)))
-                    echo "::warning::asdf install failed or timed out (attempt ${attempt}/3, exit ${install_status}), retrying in ${retry_delay}s."
-                    sleep "$retry_delay"
-                  done
-
-                  # return to the root dir
-                  cd - || exit
-                else
-                  echo "Error: ${tool_file} not found, please check your inputs."
-                  exit 1
-                fi
-              done
+              for tool_file in "${tool_versions_files[@]}"; do args+=(-f "$tool_file"); done
+              # Python comes from actions/setup-python above.
+              CAMUNDA_TOOLS_SKIP="python" \
+                CAMUNDA_TOOLS_OS="${INPUTS_OS}" \
+                CAMUNDA_TOOLS_ARCH="${DETECTED_ARCH}" \
+                "${TOOLING_DIR}/install-tools.sh" "${args[@]}"
           env:
-              ASDF_PYTHON_EXTRA_CONFIGURE_OPTIONS: --with-lzma
+              DETECTED_ARCH: ${{ steps.detect-arch.outputs.arch }}
+              INPUTS_OS: ${{ inputs.os }}
               INPUTS_TOOL_VERSIONS_FILES: ${{ inputs.tool_versions_files }}
+              TOOLING_DIR: ${{ github.action_path }}/../../../tooling
 
-        # Runs before the save step, so a toolchain that fails here is never cached.
-        - name: Verify installed tools match .tool-versions
+        # Putting the tools on PATH is the whole point of this action. The value is a fixed path
+        # derived from $HOME, not from action inputs or event data, so there is no
+        # attacker-controlled component to smuggle in here.
+        - name: Add the tools to PATH
           shell: bash
-          run: |
-              if ! missing=$("${ACTION_PATH}/verify-tools.sh"); then
-                echo "::error::Tools from .tool-versions are not installed: $(echo "$missing" | paste -sd, -)"
-                exit 1
-              fi
-          env:
-              ACTION_PATH: ${{ github.action_path }}
-              INPUTS_TOOL_VERSIONS_FILES: ${{ inputs.tool_versions_files }}
+          run: | # zizmor: ignore[github-env]
+              echo "$HOME/.camunda-tools/bin" | tee -a "$GITHUB_PATH"
 
-        # An entry written during a pull request run lives on `refs/pull/N/merge` and no other
-        # pull request can read it, while it competes for the same 10 GB repository budget as
-        # the `main` entries every run does read -- in camunda/infraex-common-config, 115 MB
-        # per pull request against a single, months-stale entry on `main`. So: the default
-        # branch always refreshes, and a pull request writes only when it had to install
-        # something the cache could not supply, meaning it matched nothing or matched a
-        # toolchain built from a different .tool-versions. A restore that differed only by
-        # week is already complete, and rewriting it would buy nothing.
-        #
-        # `cache: false` now also means no write. It previously read nothing and saved anyway,
-        # which let a caller that opted out of the cache overwrite the entry every other caller
-        # depends on.
         - name: Cache installed tools
-          id: cache-tools
-          if: ${{ inputs.cache == 'true' && steps.cache-asdf-check.outputs.cache-hit != 'true' && ((github.event_name == 'push' && github.ref_name == github.event.repository.default_branch)
-              || !startsWith(steps.cache-asdf-check.outputs.cache-matched-key, steps.cache-key.outputs.cache_key_tools_prefix)) }}
+          if: ${{ inputs.cache == 'true' && steps.cache-tools-restore.outputs.cache-hit != 'true' }}
           uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
           with:
-              path: |
-                  ${{ steps.cache-key.outputs.cache_asdf_path }}
-                  ${{ steps.cache-key.outputs.cache_asdf_bin_path }}
-              # invalidate the cache every week as we might need dependencies of the packages
+              path: ~/.camunda-tools
               key: ${{ steps.cache-key.outputs.cache_key }}
