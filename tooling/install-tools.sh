@@ -127,7 +127,8 @@ link_bins() { # tool dir
   local entry src name
   mkdir -p "$BIN"
   for entry in $BINS; do
-    name="${entry##*/}"
+    # "path:linkname" links the file under another name.
+    case "$entry" in *:*) name="${entry#*:}" entry="${entry%%:*}" ;; *) name="${entry##*/}" ;; esac
     # The exact path wins; otherwise search below a top-level directory of the archive (helm/linux-arm64/helm).
     src="$2/${entry}"
     [ -e "$src" ] || src="$(find "$2" \( -type f -o -type l \) -path "*/${entry}" | head -n 1)"
@@ -181,7 +182,7 @@ install_one() { # tool version
           unverified
         fi
         case "$FORMAT" in
-          raw) cp "$tmp/$ASSET" "$dir/${BINS%% *}" ;;
+          raw) first="${BINS%% *}"; cp "$tmp/$ASSET" "$dir/${first%%:*}" ;;
           tar) tar -xf "$tmp/$ASSET" -C "$dir" ;;
           zip) unzip -q "$tmp/$ASSET" -d "$dir" ;;
         esac
