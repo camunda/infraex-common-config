@@ -125,7 +125,7 @@
 
     - id: yamlfmt
       name: Format YAML files
-      description: Needs yamlfmt (tooling/yamlfmt.py on ruamel.yaml, same layout as jumanjihouse/pre-commit-hook-yamlfmt).
+      description: Needs camunda-yamlfmt (tooling/yamlfmt.py on ruamel.yaml, same layout as jumanjihouse/pre-commit-hook-yamlfmt).
       entry: yamlfmt
       language: system
       types: [yaml]

@@ -5,6 +5,7 @@ awscli 2.43.4
 azure-cli 2.80.0
 bats 1.14.0
 black 25.1.0
+camunda-yamlfmt 0.17.21
 codespell 2.4.1
 delta 0.18.2
 direnv 2.37.1
@@ -41,7 +42,6 @@ terraform-docs 0.25.1
 tflint 0.66.0
 tfsec 1.28.14
 vault 1.20.0
-yamlfmt 0.17.21
 yamllint 1.38.0
 yarn 1.22.22
 yq 4.54.3

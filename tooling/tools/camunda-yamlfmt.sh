@@ -3,7 +3,7 @@
 # 0.17.21 is the last one the jumanjihouse hook allowed, so existing formatting stays stable.
 PKG=ruamel.yaml FORMAT=custom BINS="yamlfmt"
 install_custom() { # $1 = install dir
-  command -v python3 > /dev/null || fail "yamlfmt needs python3 on PATH"
+  command -v python3 > /dev/null || fail "camunda-yamlfmt needs python3 on PATH"
   python3 -m venv "$1/venv"
   "$1/venv/bin/pip" install --quiet --disable-pip-version-check "ruamel.yaml==${VERSION}"
   mkdir -p "$1/bin"
