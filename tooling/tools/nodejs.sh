@@ -3,3 +3,4 @@
 URL="https://nodejs.org/dist/v${VERSION}/node-v${VERSION}-${OS}-${N}.tar.gz"
 SUM="list:https://nodejs.org/dist/v${VERSION}/SHASUMS256.txt"
 FORMAT=tar BINS="bin/node bin/npm bin/npx"
+BIN_DIR_ON_PATH=1 # npm install -g writes next to node

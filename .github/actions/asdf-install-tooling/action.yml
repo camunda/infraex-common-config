@@ -7,7 +7,7 @@ description: |
       - Installs Python with actions/setup-python when a file pins python
       - Restores the tools from the cache when the files and the installer are unchanged
       - Otherwise runs tooling/install-tools.sh, then caches ~/.camunda-tools
-      - Puts ~/.camunda-tools/bin and ~/go/bin (go install) on PATH
+      - Puts ~/.camunda-tools/bin, ~/go/bin (go install) and the npm global bin directory on PATH
     The action keeps its historical name and inputs so existing callers do not change.
 
 inputs:
@@ -76,14 +76,26 @@ runs:
                 exit 1
               fi
               echo "version=${version}" | tee -a "$GITHUB_OUTPUT"
+              echo "minor=$(echo "$version" | cut -d. -f1,2)" | tee -a "$GITHUB_OUTPUT"
           env:
               INPUTS_TOOL_VERSIONS_FILES: ${{ inputs.tool_versions_files }}
 
+        # The exact pin first. A patch release that actions/python-versions has not built yet for
+        # this runner image fails here, and the next step falls back to the newest patch release of
+        # the same minor version.
         - name: Set up Python
+          id: python-exact
           if: ${{ steps.python.outputs.version != '' }}
+          continue-on-error: true
           uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
           with:
               python-version: ${{ steps.python.outputs.version }}
+
+        - name: Set up Python, newest patch release of the pinned minor version
+          if: ${{ steps.python.outputs.version != '' && steps.python-exact.outcome == 'failure' }}
+          uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+          with:
+              python-version: ${{ steps.python.outputs.minor }}
 
         - name: Compute cache key
           id: cache-key
@@ -140,6 +152,8 @@ runs:
           shell: bash
           run: | # zizmor: ignore[github-env]
               echo "$HOME/.camunda-tools/bin" | tee -a "$GITHUB_PATH"
+              # Directories of tools that install more binaries later, such as `npm install -g`.
+              if [ -d "$HOME/.camunda-tools/path.d" ]; then cat "$HOME"/.camunda-tools/path.d/* | tee -a "$GITHUB_PATH"; fi
               # Where `go install` puts the binaries of a pinned golang.
               echo "$HOME/go/bin" | tee -a "$GITHUB_PATH"
 

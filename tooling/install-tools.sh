@@ -79,7 +79,7 @@ load() {
   # paths and URLs, so only plain characters pass.
   [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || fail "Invalid tool name '$1' in .tool-versions"
   [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || fail "Invalid version '$2' for $1 in .tool-versions"
-  URL='' FORMAT='' BINS='' SUM='' PKG='' UNMANAGED='' ASSET=''
+  URL='' FORMAT='' BINS='' SUM='' PKG='' UNMANAGED='' ASSET='' BIN_DIR_ON_PATH=''
   [ -f "$DEFS/$1.sh" ] || fail "No installer definition for '$1'. Add tooling/tools/$1.sh."
   # shellcheck disable=SC2034 # read by the tool definitions
   VERSION="$2"
@@ -124,7 +124,7 @@ unverified() {
 }
 
 link_bins() { # tool dir
-  local entry src name
+  local entry src name first=''
   mkdir -p "$BIN"
   for entry in $BINS; do
     # "path:linkname" links the file under another name.
@@ -134,11 +134,21 @@ link_bins() { # tool dir
     [ -e "$src" ] || src="$(find "$2" \( -type f -o -type l \) -path "*/${entry}" | head -n 1)"
     [ -n "$src" ] || fail "$1: binary '$entry' not found in $2"
     chmod +x "$src" 2> /dev/null || true
+    [ -n "$first" ] || first="$src"
     # When several files pin different versions of a tool, the first file on the command line wins.
     case " ${LINKED[*]:-} " in *" $name "*) continue ;; esac
     ln -sfn "$src" "$BIN/$name"
     LINKED+=("$name")
   done
+  # Tools such as nodejs install more binaries later (npm install -g) next to themselves.
+  # Their directory goes to path.d/<tool>, which the CI action adds to PATH.
+  if [ -n "$BIN_DIR_ON_PATH" ] && [ -n "$first" ]; then
+    case " ${LINKED[*]:-} " in *" path:$1 "*) ;; *)
+      mkdir -p "$ROOT/path.d"
+      printf '%s\n' "$(cd "$(dirname "$first")" && pwd)" > "$ROOT/path.d/$1"
+      LINKED+=("path:$1")
+    ;; esac
+  fi
 }
 
 install_one() { # tool version
@@ -230,3 +240,4 @@ done
 
 [ "$mode" = check ] && exit "$bad"
 say "done. Add $BIN to PATH."
+[ ! -d "$ROOT/path.d" ] || say "Tools that install more binaries (npm install -g) also need: $(cat "$ROOT"/path.d/* | paste -sd: -)"
