@@ -259,7 +259,7 @@ jobs:
             # it is not alive while the untrusted patch is downloaded, measured and applied.
             - name: Generate token for GitHub
               id: generate-github-token
-              uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@b795520a00349d39a4dc6fab0db3a3fac26f1346 # main
+              uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
               with:
                   github-app-id-vault-key: ${{ inputs.vault-github-app-id-key }}
                   github-app-id-vault-path: ${{ inputs.vault-secret-path }}

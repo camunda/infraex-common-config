@@ -6,7 +6,7 @@ default_language_version:
 exclude: (^|/)(testdata|fixtures|vendor)/
 repos:
     - repo: https://github.com/camunda/infraex-common-config
-      rev: 3.0.16
+      rev: 3.0.24
       hooks:
           - id: action-pin-spacing
 
@@ -40,7 +40,7 @@ repos:
                 exit "$status"'
 
     - repo: https://github.com/astral-sh/ruff-pre-commit
-      rev: v0.17.6
+      rev: v0.17.7
       hooks:
           - id: ruff-check
             args: [--isolated]

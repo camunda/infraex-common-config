@@ -157,7 +157,7 @@ jobs:
             # Setup tool cache
             - name: Install asdf tools
               if: steps.hooks.outputs.found == 'true'
-              uses: camunda/infraex-common-config/.github/actions/asdf-install-tooling@7a2e0be760ad1d12263a7dea6fd84382c1446a64 # 3.0.16
+              uses: camunda/infraex-common-config/.github/actions/asdf-install-tooling@85edbf6e53b7af086d25b705be7192142c06ab35 # 3.0.24
 
             # What used to stand here was `apt-get install libsqlite3-dev libbz2-dev
             # liblzma-dev`, on every run, ahead of the step above. It cost 3m45 on 2026-08-19
@@ -392,7 +392,7 @@ jobs:
             # Renovate 44 declares `node: ^24.11.0 || ^26.13.0` and means it: it calls `RegExp.escape`,
             # which older runtimes do not have, and fails on import rather than at a version
             # check. Pinned rather than left to the runner image, whose default node moves.
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version: 26
 
@@ -452,7 +452,7 @@ jobs:
         permissions:
             contents: read
         steps:
-            - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+            - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
               with:
                   fail-on-severity: high
                   fail-on-scopes: runtime, development, unknown
@@ -508,7 +508,7 @@ jobs:
                   fi
 
             - name: Install asdf tools
-              uses: camunda/infraex-common-config/.github/actions/asdf-install-tooling@7a2e0be760ad1d12263a7dea6fd84382c1446a64 # 3.0.16
+              uses: camunda/infraex-common-config/.github/actions/asdf-install-tooling@85edbf6e53b7af086d25b705be7192142c06ab35 # 3.0.24
 
             - name: Check pre-commit matches the caller's .tool-versions
               env:
@@ -625,7 +625,7 @@ jobs:
         permissions:
             contents: read
             id-token: write # Vault OIDC/JWT auth
-        uses: camunda/infraex-common-config/.github/workflows/commit-patch-global.yml@7a2e0be760ad1d12263a7dea6fd84382c1446a64 # 3.0.16
+        uses: camunda/infraex-common-config/.github/workflows/commit-patch-global.yml@85edbf6e53b7af086d25b705be7192142c06ab35 # 3.0.24
         with:
             artifact-name: ${{ needs.lint.outputs.artifact_name }}
             patch-file-name: autofix.patch
