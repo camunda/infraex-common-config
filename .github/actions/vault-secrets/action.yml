@@ -55,6 +55,12 @@ runs:
           run: |
               set -euo pipefail
 
+              # Workflow commands unescape %25 and %0D, so a literal % or CR must be escaped to be masked as is.
+              mask() {
+                local text="${1//%/%25}"
+                echo "::add-mask::${text//$'\r'/%0D}"
+              }
+
               if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
                 echo "::error::ACTIONS_ID_TOKEN_REQUEST_URL is not set. Grant 'id-token: write' to the job."
                 exit 1
@@ -70,12 +76,12 @@ runs:
                 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
                 --get --data-urlencode "audience=${VAULT_AUDIENCE}" \
                 "${ACTIONS_ID_TOKEN_REQUEST_URL}" | jq -er '.value')
-              echo "::add-mask::${oidc_jwt}"
+              mask "${oidc_jwt}"
 
               vault_token=$(jq -n --arg jwt "${oidc_jwt}" --arg role "${VAULT_ROLE}" '{jwt: $jwt, role: $role}' \
                 | curl --fail --silent --show-error --retry 3 --request POST --data @- \
                   "${VAULT_URL}/v1/auth/${VAULT_AUTH_PATH#/}/login" | jq -er '.auth.client_token')
-              echo "::add-mask::${vault_token}"
+              mask "${vault_token}"
 
               revoke() {
                 curl --silent --show-error --request POST -H "X-Vault-Token: ${vault_token}" \
@@ -119,8 +125,11 @@ runs:
                 fi
 
                 while IFS= read -r line; do
-                  [[ -n "${line}" ]] && echo "::add-mask::${line}"
+                  [[ -n "${line}" ]] && mask "${line}"
                 done <<< "${value}"
+                # The JSON output holds the value in its escaped form (quotes, backslashes, \n).
+                escaped=$(jq -rn --rawfile v <(printf '%s' "${value}") '$v | @json | .[1:-1]')
+                mask "${escaped}"
 
                 json=$(jq -c --arg k "${name}" --rawfile v <(printf '%s' "${value}") '. + {($k): $v}' <<< "${json}")
                 if [[ "${EXPORT_ENV}" == "true" ]]; then

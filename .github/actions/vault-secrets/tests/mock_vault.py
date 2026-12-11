@@ -20,7 +20,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.headers.get("X-Vault-Token") != "vault-token":
             return self.reply({}, 403)
         if self.path == "/v1/secret/data/a":
-            return self.reply({"data": {"data": {"K": "v2", "multi-line.key": "l1\nl2", "password": "pw"}}})
+            return self.reply({"data": {"data": {"K": "v2", "multi-line.key": "l1\nl2", "password": "pw", "tricky": 'q"u\\o%25te\r\nline2'}}})
         if self.path == "/v1/kv1/a":
             return self.reply({"data": {"K": "v1"}})
         self.reply({}, 404)
