@@ -8,7 +8,7 @@ when one is published (see tooling/README.md). The action:
   - Installs Python with actions/setup-python when a file pins python
   - Restores the tools from the cache when the files and the installer are unchanged
   - Otherwise runs tooling/install-tools.sh, then caches ~/.camunda-tools
-  - Puts ~/.camunda-tools/bin on PATH
+  - Puts ~/.camunda-tools/bin and ~/go/bin (go install) on PATH
 The action keeps its historical name and inputs so existing callers do not change.
 
 
