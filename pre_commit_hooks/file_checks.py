@@ -86,18 +86,15 @@ def check_added_large_files(files, args):
 def check_yaml(files, args):
     failed = False
     for name in files:
-        # yq reads every document of a multi-document file; a parse error exits non-zero.
-        cmd = ["yq", "eval", "true", name]
-        if not args.allow_multiple_documents:
-            with open(name, "rb") as f:
-                docs = [d for d in f.read().split(b"\n---") if d.strip()]
-            if len(docs) > 1:
-                print(f"{name}: multiple documents (use --allow-multiple-documents)")
-                failed = True
-                continue
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        # yq parses every document of a multi-document file; a syntax error exits non-zero.
+        r = subprocess.run(
+            ["yq", "eval", "document_index", name], capture_output=True, text=True, check=False
+        )
         if r.returncode:
             print(f"{name}: {r.stderr.strip()}")
+            failed = True
+        elif not args.allow_multiple_documents and len(set(r.stdout.split())) > 1:
+            print(f"{name}: multiple documents (pass --allow-multiple-documents)")
             failed = True
     return failed
 
@@ -135,7 +132,7 @@ def check_shebang_scripts_are_executable(files, _args):
                 continue
         # The git index is the truth on checkouts that ignore file modes.
         mode = subprocess.run(
-            ["git", "ls-files", "-s", "--", name], capture_output=True, text=True
+            ["git", "ls-files", "-s", "--", name], capture_output=True, text=True, check=False
         ).stdout.split(" ")[0]
         executable = mode == "100755" if mode else os.access(name, os.X_OK)
         if not executable:

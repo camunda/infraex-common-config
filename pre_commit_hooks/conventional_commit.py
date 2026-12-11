@@ -9,7 +9,7 @@ import argparse
 import re
 import sys
 
-DEFAULT_TYPES = "build chore ci docs feat fix perf refactor revert style test".split()
+DEFAULT_TYPES = ["build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test"]
 
 
 def main():

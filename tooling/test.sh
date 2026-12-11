@@ -54,4 +54,19 @@ run -f "$TMP/tv-system" > /dev/null 2>&1
 printf 'nosuchtool 1.0.0\n' > "$TMP/tv-unknown"
 if run -f "$TMP/tv-unknown" > /dev/null 2>&1; then fail "an unknown tool was accepted"; fi
 
+# Pre-commit hook scripts that need no external tool.
+H="$HERE/../pre_commit_hooks"
+printf 'a  \nb\n\n\n' > "$TMP/t.txt"
+"$H/file_checks.py" trailing-whitespace "$TMP/t.txt" > /dev/null && fail "trailing-whitespace did not report a fix"
+"$H/file_checks.py" end-of-file-fixer "$TMP/t.txt" > /dev/null && fail "end-of-file-fixer did not report a fix"
+[ "$(od -An -c "$TMP/t.txt" | tr -d ' ')" = 'a\nb\n' ] || fail "files were not fixed"
+"$H/file_checks.py" trailing-whitespace "$TMP/t.txt" > /dev/null || fail "a clean file was reported"
+printf '{"a": 1' > "$TMP/bad.json"
+"$H/file_checks.py" check-json "$TMP/bad.json" > /dev/null && fail "invalid JSON was accepted"
+printf 'feat(x): ok\n' > "$TMP/m1"
+printf 'feat: no scope\n' > "$TMP/m2"
+"$H/conventional_commit.py" --strict --force-scope "$TMP/m1" || fail "valid commit message refused"
+"$H/conventional_commit.py" --strict --force-scope "$TMP/m2" > /dev/null && fail "missing scope accepted"
+"$H/conventional_commit.py" "$TMP/m2" || fail "scope is optional without --force-scope"
+
 echo "ok"
