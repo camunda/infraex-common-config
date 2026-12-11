@@ -1,0 +1,156 @@
+---
+name: Import secrets from Vault
+description: |
+    Reads KV secrets from HashiCorp Vault with the GitHub OIDC (JWT) login and exports them as masked
+    environment variables. It replaces `hashicorp/vault-action` for the subset of inputs SMX workflows use.
+    The calling job needs the `id-token: write` permission.
+
+inputs:
+    url:
+        description: The address of the Vault instance.
+        required: true
+    role:
+        description: The Vault role for GitHub OIDC (JWT) authentication.
+        required: true
+    path:
+        description: The Vault auth backend path for GitHub OIDC (JWT) authentication.
+        required: false
+        default: jwt
+    jwt_audience:
+        description: The GitHub OIDC audience for Vault (JWT) authentication.
+        required: true
+    secrets:
+        description: |
+            Secrets to read, separated by `;` or new lines. Each entry is `<kv path> <key>`, followed
+            by the pipe character and `<ENV_NAME>` when the variable needs another name. KV v2 paths
+            include `data/`, for example `secret/data/team/ci MY_KEY`. Without a name, the variable is the
+            key in upper case, with `.` replaced by `__` and `-` removed.
+        required: true
+
+    export_env:
+        description: |
+            Export each secret as an environment variable for the next steps of the job.
+            Set it to `false` to keep the secrets out of the job environment and read them from the `secrets` output.
+        required: false
+        default: 'true'
+
+outputs:
+    secrets:
+        description: JSON object of the imported secrets by variable name, for example `fromJSON(steps.vault.outputs.secrets).MY_ENV`.
+        value: ${{ steps.import.outputs.secrets }}
+
+runs:
+    using: composite
+    steps:
+        - name: Import secrets from Vault
+          id: import
+          shell: bash
+          env:
+              EXPORT_ENV: ${{ inputs.export_env }}
+              VAULT_URL: ${{ inputs.url }}
+              VAULT_ROLE: ${{ inputs.role }}
+              VAULT_AUTH_PATH: ${{ inputs.path }}
+              VAULT_AUDIENCE: ${{ inputs.jwt_audience }}
+              VAULT_SECRETS: ${{ inputs.secrets }}
+          run: |
+              set -euo pipefail
+
+              # Workflow commands unescape %25 and %0D, so a literal % or CR must be escaped to be masked as is.
+              mask() {
+                local text="${1//%/%25}"
+                echo "::add-mask::${text//$'\r'/%0D}"
+              }
+
+              if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
+                echo "::error::ACTIONS_ID_TOKEN_REQUEST_URL is not set. Grant 'id-token: write' to the job."
+                exit 1
+              fi
+              VAULT_URL="${VAULT_URL%/}"
+              # Loopback http is allowed only so that test.sh can use a mock server.
+              if [[ "${VAULT_URL}" != https://* && ! "${VAULT_URL}" =~ ^http://127\.0\.0\.1:[0-9]+$ ]]; then
+                echo "::error::The Vault url must start with https://"
+                exit 1
+              fi
+
+              oidc_jwt=$(curl --fail --silent --show-error --retry 3 \
+                -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+                --get --data-urlencode "audience=${VAULT_AUDIENCE}" \
+                "${ACTIONS_ID_TOKEN_REQUEST_URL}" | jq -er '.value')
+              mask "${oidc_jwt}"
+
+              vault_token=$(jq -n --arg jwt "${oidc_jwt}" --arg role "${VAULT_ROLE}" '{jwt: $jwt, role: $role}' \
+                | curl --fail --silent --show-error --retry 3 --request POST --data @- \
+                  "${VAULT_URL}/v1/auth/${VAULT_AUTH_PATH#/}/login" | jq -er '.auth.client_token')
+              mask "${vault_token}"
+
+              revoke() {
+                curl --silent --show-error --request POST -H "X-Vault-Token: ${vault_token}" \
+                  "${VAULT_URL}/v1/auth/token/revoke-self" > /dev/null \
+                  || echo "::warning::Could not revoke the Vault token."
+              }
+              trap revoke EXIT
+
+              count=0
+              json='{}'
+              while IFS= read -r entry; do
+                entry="${entry#"${entry%%[![:space:]]*}"}"
+                [[ -z "${entry}" ]] && continue
+                spec="${entry%%|*}"
+                name=""
+                [[ "${entry}" == *"|"* ]] && name="${entry#*|}"
+                read -r kv_path key extra <<< "${spec}"
+                name=$(echo "${name}" | xargs)
+                if [[ -z "${kv_path}" || -z "${key}" || -n "${extra}" ]]; then
+                  echo "::error::Invalid secrets entry: '${entry}'. Expected '<kv path> <key> [| <ENV_NAME>]'."
+                  exit 1
+                fi
+                if [[ -z "${name}" ]]; then
+                  # Same rule as hashicorp/vault-action: dots become "__", dashes and other symbols are dropped.
+                  name="${key//./__}"
+                  name="${name//-/}"
+                  name="${name//[^[:alnum:]_]/}"
+                  name=$(printf '%s' "${name}" | tr '[:lower:]' '[:upper:]')
+                fi
+                if [[ ! "${name}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+                  echo "::error::Invalid environment variable name '${name}'."
+                  exit 1
+                fi
+
+                body=$(curl --fail --silent --show-error --retry 3 -H "X-Vault-Token: ${vault_token}" \
+                  "${VAULT_URL}/v1/${kv_path#/}")
+                # KV v2 nests the secret in data.data, KV v1 in data.
+                if ! value=$(jq -er --arg key "${key}" '(.data.data // .data)[$key] | select(. != null)' <<< "${body}"); then
+                  echo "::error::Key '${key}' not found at Vault path '${kv_path}'."
+                  exit 1
+                fi
+
+                while IFS= read -r line; do
+                  [[ -n "${line}" ]] && mask "${line}"
+                done <<< "${value}"
+                # The JSON output holds the value in its escaped form (quotes, backslashes, \n).
+                escaped=$(jq -rn --rawfile v <(printf '%s' "${value}") '$v | @json | .[1:-1]')
+                mask "${escaped}"
+
+                json=$(jq -c --arg k "${name}" --rawfile v <(printf '%s' "${value}") '. + {($k): $v}' <<< "${json}")
+                if [[ "${EXPORT_ENV}" == "true" ]]; then
+                  delimiter="EOF_$(openssl rand -hex 16)"
+                  {
+                    echo "${name}<<${delimiter}"
+                    printf '%s\n' "${value}"
+                    echo "${delimiter}"
+                  } >> "${GITHUB_ENV}"
+                fi
+                count=$((count + 1))
+              done < <(printf '%s\n' "${VAULT_SECRETS}" | tr ';' '\n')
+
+              if [[ "${count}" -eq 0 ]]; then
+                echo "::error::The 'secrets' input has no entry."
+                exit 1
+              fi
+
+              delimiter="EOF_$(openssl rand -hex 16)"
+              {
+                echo "secrets<<${delimiter}"
+                echo "${json}"
+                echo "${delimiter}"
+              } >> "${GITHUB_OUTPUT}"

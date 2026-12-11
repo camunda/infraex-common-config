@@ -36,6 +36,10 @@ jobs:
               if: ${{ !cancelled() }}
               run: bash .github/actions/asdf-install-tooling/test.sh
 
+            - name: Run the vault-secrets tests
+              if: ${{ !cancelled() }}
+              run: bash .github/actions/vault-secrets/test.sh
+
     asdf-install-tooling:
         runs-on: ubuntu-latest
         timeout-minutes: 15
@@ -63,3 +67,53 @@ jobs:
                   cd .github/actions/asdf-install-tooling/tests
                   [ "$(jq --version)" = "jq-1.7.1" ]
                   shellcheck --version | grep -q '^version: 0.11.0$'
+
+    vault-secrets-container:
+        # In a container job the action files sit under /__w, not under the host path of
+        # $GITHUB_ACTION_PATH, so a composite that calls a sibling file breaks there.
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+        container:
+            image: ubuntu:24.04
+        steps:
+            - name: Install the tools of the job
+              run: |
+                  apt-get update -qq
+                  apt-get install -y -qq --no-install-recommends ca-certificates curl jq openssl python3
+
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+
+            - name: Start the mock Vault
+              run: |
+                  nohup python3 .github/actions/vault-secrets/tests/mock_vault.py 18200 /tmp/revoked > /tmp/mock.log 2>&1 &
+                  for _ in $(seq 50); do curl -s http://127.0.0.1:18200/oidc > /dev/null && exit 0; sleep 0.1; done
+                  cat /tmp/mock.log
+                  exit 1
+
+            - name: Import secrets with the composite action
+              id: vault
+              uses: ./.github/actions/vault-secrets
+              env:
+                  ACTIONS_ID_TOKEN_REQUEST_URL: http://127.0.0.1:18200/oidc?x=1
+                  ACTIONS_ID_TOKEN_REQUEST_TOKEN: unused
+              with:
+                  url: http://127.0.0.1:18200
+                  role: role
+                  jwt_audience: aud
+                  secrets: |
+                      secret/data/a K | MYK;
+                      kv1/a K | OLD
+
+            - name: Check the secrets
+              shell: bash
+              env:
+                  SECRETS_JSON: ${{ steps.vault.outputs.secrets }}
+              run: |
+                  set -euo pipefail
+                  [[ "${MYK}" == v2 && "${OLD}" == v1 ]]
+                  [[ "$(jq -c . <<< "${SECRETS_JSON}")" == '{"MYK":"v2","OLD":"v1"}' ]]
+                  [[ "$(wc -l < /tmp/revoked)" -eq 1 ]]

@@ -390,6 +390,23 @@ read the path where the GitHub App private key lives, branch code that exfiltrat
 mint a token regardless. Splitting the jobs removes the token sitting next to the code; it
 does not remove that path. Where it applies, scope the Vault role away from the App key.
 
+## vault-secrets
+
+The composite action `.github/actions/vault-secrets` reads KV secrets with the same GitHub OIDC login and exports them as masked environment variables. It replaces `hashicorp/vault-action` for callers that cannot use third-party actions. The calling job needs `id-token: write`.
+
+```yaml
+- uses: camunda/infraex-common-config/.github/actions/vault-secrets@<release SHA> # <version>
+  with:
+    url: ${{ secrets.VAULT_ADDR }}
+    role: ${{ secrets.VAULT_JWT_ROLE }}
+    path: ${{ secrets.VAULT_JWT_PATH }}
+    jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+    secrets: |
+      secret/data/team/ci MY_KEY | MY_ENV;
+```
+
+The secrets are also in the JSON step output `secrets`. Set `export_env: false` to skip the environment export and read `fromJSON(steps.<id>.outputs.secrets).MY_ENV` instead.
+
 ## Vault login for callers
 
 The Slack actions (`report-failure-on-slack`, `report-warning-on-slack`) and the workflows
