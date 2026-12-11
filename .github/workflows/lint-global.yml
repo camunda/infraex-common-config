@@ -456,6 +456,7 @@ jobs:
               with:
                   fail-on-severity: high
                   fail-on-scopes: runtime, development, unknown
+                  retry-on-snapshot-warnings: true
 
     baseline:
         name: baseline
