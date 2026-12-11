@@ -25,7 +25,8 @@ install-tooling:
     #!/usr/bin/env bash
     set -euo pipefail
     dir="${CAMUNDA_TOOLS_DIR:-$HOME/.camunda-tools}/installer-{{ installer_sha }}"
-    if [ ! -d "$dir" ]; then
+    if [ ! -x "$dir/tooling/install-tools.sh" ]; then
+      rm -rf "$dir"
       mkdir -p "$dir"
       curl -fsSL "https://github.com/camunda/infraex-common-config/archive/{{ installer_sha }}.tar.gz" | tar -xz --strip-components=1 -C "$dir"
     fi
