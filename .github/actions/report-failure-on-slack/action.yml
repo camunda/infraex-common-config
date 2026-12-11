@@ -292,14 +292,13 @@ runs:
         - name: Import Secrets
           id: secrets
           if: ${{ steps.silence-check.outcome != 'success' }} # in case of success it means that a silence issue exists
-          uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4
+          uses: camunda/infraex-common-config/.github/actions/vault-secrets@0cbed0abd24f0b039d2fcb4979aa2addbf78ea07 # PR 689 head
           with:
               url: ${{ inputs.vault_addr }}
-              method: jwt
               path: ${{ inputs.vault_jwt_path }}
               role: ${{ inputs.vault_jwt_role }}
-              jwtGithubAudience: ${{ inputs.vault_jwt_audience }}
-              exportEnv: false
+              jwt_audience: ${{ inputs.vault_jwt_audience }}
+              export_env: false
               secrets: |
                   ${{ inputs.vault_secret_path }} ${{ inputs.vault_slack_token_key }} | SLACK_BOT_TOKEN;
 
@@ -308,7 +307,7 @@ runs:
           if: ${{ steps.silence-check.outcome != 'success' }} # in case of success it means that a silence issue exists
           env:
               WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-              SLACK_BOT_TOKEN: ${{ steps.secrets.outputs.SLACK_BOT_TOKEN }}
+              SLACK_BOT_TOKEN: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
               SLACK_PAYLOAD: |
                   {
                     "channel": ${{ toJSON(inputs.slack_channel_id) }},
