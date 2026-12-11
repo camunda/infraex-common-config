@@ -1,4 +1,7 @@
-import http.server, json, sys
+import http.server
+import json
+import sys
+
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
@@ -28,7 +31,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             ok = body == {"jwt": "oidc-jwt", "role": "role"}
             return self.reply({"auth": {"client_token": "vault-token"}} if ok else {}, 200 if ok else 400)
         if self.path == "/v1/auth/token/revoke-self":
-            open(sys.argv[2], "a").write("revoked\n")
+            with open(sys.argv[2], "a") as revoked:
+                revoked.write("revoked\n")
         self.reply({})
 
 http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
