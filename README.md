@@ -248,7 +248,7 @@ notice. With one, `lint` runs it with the `pre-commit` version that `.tool-versi
 
 | Hook | Checks | Rules |
 |---|---|---|
-| `action-pin-spacing` | one space before the version comment of a pinned action | [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml) |
+| `action-pin-spacing` | one space before the version comment of a pinned action | the same pattern as in [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml) |
 | actionlint | workflows, and their `run:` blocks with shellcheck | defaults |
 | zizmor | workflows, actions and pre-commit files, severity `high` | defaults, `--no-config` |
 | shellcheck | shell scripts, not `.bats` test files | defaults without `SC1091`, `--norc`, `--external-sources` |
@@ -308,9 +308,10 @@ actionlint does not know this GitHub-hosted runner label
 ([rhysd/actionlint#682](https://github.com/rhysd/actionlint/issues/682)).
 
 To change a rule, open a pull request in this repository that changes `baseline/`. The job
-`baseline` of that pull request runs the changed hook list on this repository. Renovate updates
-each `rev` and image in `baseline/.pre-commit-config.yaml`. The job `baseline` installs pre-commit
-and Go from the caller's `.tool-versions`. The caller must pin `pre-commit` there, or the job fails.
+`baseline` of that pull request runs the changed hook list on this repository. The hooks run
+tools that the job installs from [`baseline/.tool-versions`](baseline/.tool-versions), and Renovate
+updates the versions there. The job `baseline` installs pre-commit and Go from the caller's
+`.tool-versions`. The caller must pin `pre-commit` there, or the job fails.
 Without a `golang` pin, the job uses the newest `go.mod` version as the Go toolchain.
 
 ## CI trust boundary
