@@ -43,6 +43,7 @@ global:
                 - ^tests-rosa-tf-state-eu-central-1$
                 - ^tests-ra-aws-rosa-hcp-tf-state-eu-central-1$
                 - ^tf-state-multi-reg$
+                - ^camunda-infraex-terraform-state$
                 - ^camunda\.ie$
 
 regions:
