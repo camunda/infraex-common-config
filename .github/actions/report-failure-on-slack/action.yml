@@ -292,7 +292,6 @@ runs:
         - name: Import Secrets
           id: secrets
           if: ${{ steps.silence-check.outcome != 'success' }} # in case of success it means that a silence issue exists
-          shell: bash
           uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4
           with:
               url: ${{ inputs.vault_addr }}
