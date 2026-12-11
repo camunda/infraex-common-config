@@ -83,4 +83,24 @@ printf 'feat: no scope\n' > "$TMP/m2"
 "$H/conventional_commit.py" --strict --force-scope "$TMP/m2" > /dev/null && fail "missing scope accepted"
 "$H/conventional_commit.py" "$TMP/m2" || fail "scope is optional without --force-scope"
 
+# More hook cases: one pass and one fail each, for the hooks that need no external tool.
+printf 'BEGIN %s PRIVATE KEY\n' RSA > "$TMP/key.pem"
+printf 'hello\n' > "$TMP/clean.txt"
+"$H/file_checks.py" detect-private-key "$TMP/key.pem" > /dev/null && fail "private key accepted"
+"$H/file_checks.py" detect-private-key "$TMP/clean.txt" > /dev/null || fail "clean file refused"
+head -c 2048 /dev/zero > "$TMP/big.bin"
+"$H/file_checks.py" check-added-large-files --enforce-all --maxkb=1 "$TMP/big.bin" > /dev/null && fail "large file accepted"
+"$H/file_checks.py" check-added-large-files --enforce-all --maxkb=4 "$TMP/big.bin" > /dev/null || fail "small file refused"
+printf '{"a": 1}' > "$TMP/ok.json"
+"$H/file_checks.py" check-json "$TMP/ok.json" > /dev/null || fail "valid JSON refused"
+printf '[a\n' > "$TMP/bad.toml"
+"$H/file_checks.py" check-toml "$TMP/bad.toml" > /dev/null && fail "invalid TOML accepted"
+ln -s "$TMP/missing" "$TMP/dangling"
+"$H/file_checks.py" check-symlinks "$TMP/dangling" > /dev/null && fail "broken symlink accepted"
+if command -v gofmt > /dev/null; then
+  printf 'package a\nfunc  f(){}\n' > "$TMP/a.go"
+  "$H/go_hooks.sh" fmt "$TMP/a.go" > /dev/null && fail "go-fmt did not report a fix"
+  "$H/go_hooks.sh" fmt "$TMP/a.go" > /dev/null || fail "go-fmt reported a clean file"
+fi
+
 echo "ok"
