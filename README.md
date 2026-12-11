@@ -391,7 +391,6 @@ SMX repositories may use only `actions/*`, `github/*`, `camunda/*` and local act
 | `retry` | `nick-fields/retry` |
 | `slack-post-message` | `slackapi/slack-github-action` (`chat.postMessage`) |
 | `teleport-tbot` | `teleport-actions/setup` and `teleport-actions/auth-k8s` |
-| `vault-secrets` | `hashicorp/vault-action` |
 
 ## Vault login for callers
 
