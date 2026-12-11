@@ -205,37 +205,17 @@ jobs:
             - name: Import Secrets
               id: secrets
               if: ${{ env.should_run == 'true' }}
-              env:
-                  VAULT_URL: ${{ secrets.VAULT_ADDR }}
-                  VAULT_JWT_PATH: ${{ secrets.VAULT_JWT_PATH }}
-                  VAULT_JWT_ROLE: ${{ secrets.VAULT_JWT_ROLE }}
-                  VAULT_JWT_AUDIENCE: ${{ secrets.VAULT_JWT_AUDIENCE }}
-                  VAULT_SECRETS: |
+              uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4
+              with:
+                  url: ${{ secrets.VAULT_ADDR }}
+                  method: jwt
+                  path: ${{ secrets.VAULT_JWT_PATH }}
+                  role: ${{ secrets.VAULT_JWT_ROLE }}
+                  jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+                  exportEnv: false
+                  secrets: |
                       secret/data/products/infrastructure-experience/ci/common AWS_ACCESS_KEY;
                       secret/data/products/infrastructure-experience/ci/common AWS_SECRET_KEY;
-              run: |
-                  set -euo pipefail
-                  audience=""
-                  if [ -n "${VAULT_JWT_AUDIENCE:-}" ]; then
-                    audience="&audience=$(jq -rn --arg a "${VAULT_JWT_AUDIENCE}" '$a|@uri')"
-                  fi
-                  jwt="$(curl -fsS -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}${audience}" | jq -er .value)"
-                  echo "::add-mask::${jwt}"
-                  vault_token="$(jq -n --arg r "${VAULT_JWT_ROLE}" --arg j "${jwt}" '{role: $r, jwt: $j}' \
-                    | curl -fsS -X POST -d @- "${VAULT_URL%/}/v1/auth/${VAULT_JWT_PATH}/login" | jq -er .auth.client_token)"
-                  echo "::add-mask::${vault_token}"
-                  trap 'curl -fsS -X POST -H "X-Vault-Token: ${vault_token}" "${VAULT_URL%/}/v1/auth/token/revoke-self" >/dev/null || true' EXIT
-                  # Each spec line is "<path> <key>" or "<path> <key> | <output name>".
-                  while read -r secret_path key out_name; do
-                    [ -n "${secret_path}" ] || continue
-                    out_name="${out_name:-${key}}"
-                    value="$(curl -fsS -H "X-Vault-Token: ${vault_token}" "${VAULT_URL%/}/v1/${secret_path}" | jq -er --arg k "${key}" '(.data.data // .data)[$k] | strings')"
-                    while IFS= read -r line; do
-                      [ -z "${line}" ] || echo "::add-mask::${line}"
-                    done <<< "${value}"
-                    delimiter="EOF_$(openssl rand -hex 8)"
-                    printf '%s<<%s\n%s\n%s\n' "${out_name}" "${delimiter}" "${value}" "${delimiter}" >> "${GITHUB_OUTPUT}"
-                  done < <(printf '%s\n' "${VAULT_SECRETS}" | tr ';|' '  ' | sed 's/[[:space:]]\+/ /g')
             - name: Configure AWS CLI
               if: ${{ env.should_run == 'true' }}
               uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@ffc94d10c548aa6790d55a2ae475c8861b41a6ab # main

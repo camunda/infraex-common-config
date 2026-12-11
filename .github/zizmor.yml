@@ -23,6 +23,9 @@ rules:
                 - actions/*
                 - github/*
                 - camunda/*
+                # Temporary: remove when the camunda/infraex-common-config `vault-secrets` composite
+                # action replaces it everywhere.
+                - hashicorp/vault-action
     unpinned-uses:
         config:
             # `policies` maps action-owner globs to a pinning level.

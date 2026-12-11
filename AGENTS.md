@@ -36,7 +36,7 @@ No path needs a review from a specific team: the repository has no `CODEOWNERS` 
 - The SMX team accepts no third-party GitHub Action. In `uses:`, use only `actions/*`, `github/*`, `camunda/*` or a local `./` path. The `forbidden-uses` rule in `.github/zizmor.yml` enforces this in this repository.
 - To replace an Action, use in this order: a `camunda/*` composite action, an `actions/*` action, a plain `run:` step with `gh`, `git` or the tool CLI. Pin the tool version, verify its checksum and add a `# renovate:` annotation.
 - The composite actions here keep their inputs and outputs. They call no other composite action of this repository by a local path, because a caller resolves `./` in its own workspace.
-- The Vault, Slack and Azure login steps are plain `run:` steps: JWT login with `curl` and `jq`, `chat.postMessage` with `curl`, and `az login --federated-token`.
+- The Slack and Azure login steps are plain `run:` steps: `chat.postMessage` with `curl`, and `az login --federated-token`. `hashicorp/vault-action` stays allowed until the `vault-secrets` composite action replaces it.
 
 ## Commit rules
 
