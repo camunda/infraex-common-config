@@ -243,6 +243,14 @@ The hooks do not read the linter configuration of the caller: `.golangci.yml`, `
 `ruff.toml`, `pyproject.toml`, `.hadolint.yaml`, `.tflint.hcl` and `zizmor.yml`. The one exception
 is `.github/actionlint.yaml`, which actionlint reads for the labels of self-hosted runners.
 
+The job `zizmor-online` runs zizmor on the files of the zizmor hook with the online audits, which
+the hook cannot run without a token. For example, `known-vulnerable-actions` finds an action whose
+pinned commit is a release with a security advisory. It does not check a commit that no tag points
+to. The dependency graph records an action pinned by SHA with the
+SHA as its version, so Dependabot alerts cannot match it to the version range of an advisory. The job
+runs only zizmor, with the read-only `GITHUB_TOKEN` of the run and without the caller's
+`zizmor.yml`, at severity `high`.
+
 The hook list does not check files below a folder with the name `testdata`, `fixtures` or
 `vendor`. tflint is the exception: it starts when the repository has a `.tf` or `.tf.json` file
 outside these folders, and with `--recursive` it then lints every folder that is not hidden.
