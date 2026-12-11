@@ -36,7 +36,7 @@ No path needs a review from a specific team: the repository has no `CODEOWNERS` 
 - The SMX team accepts no third-party GitHub Action. In `uses:`, use only `actions/*`, `github/*`, `camunda/*` or a local `./` path. The `forbidden-uses` rule in `.github/zizmor.yml` enforces this in this repository.
 - To replace an Action, use in this order: a `camunda/*` composite action, an `actions/*` action, a plain `run:` step with `gh`, `git` or the tool CLI. Pin the tool version, verify its checksum and add a `# renovate:` annotation.
 - The composite actions here keep their inputs and outputs. They call no other composite action of this repository by a local path, because a caller resolves `./` in its own workspace.
-- The Slack and Azure login steps are plain `run:` steps: `chat.postMessage` with `curl`, and `az login --federated-token`. `hashicorp/vault-action` stays allowed until the `vault-secrets` composite action replaces it.
+- The Slack and Azure login steps are plain `run:` steps. The workflows call `scripts/slack_post_message.sh` and `scripts/azure_oidc_login.sh`. The composite actions inline the Slack call, because a caller resolves `./` in its own workspace. `hashicorp/vault-action` stays allowed until the `vault-secrets` composite action replaces it.
 
 ## Commit rules
 
@@ -52,7 +52,7 @@ No path needs a review from a specific team: the repository has no `CODEOWNERS` 
 - Renovate in lookup mode, then `check_renovate_lookup.py --report <report> --root .`, check `lint-self-test / renovate lookup`: `lint-global.yml`. `lint-self-test.yml` turns it on with `check-renovate-lookup: true`.
 - When `renovate[bot]` or `smx-misc[bot]` triggers the run on a same-repository PR, `lint-global.yml` commits the pre-commit fixes with the title `chore: update files from pre-commit run`.
 - `todos` on the lines that a PR adds: `todo-checker.yml` calls `todo-checker-global.yml`. It comments on each new TODO and fails while a comment has no thumbs-down reaction.
-- `./.github/workflows/scripts/tests/check_renovate_annotations_test.sh` (with `PYTHON` set to a Python that has `json5`), `./.github/workflows/scripts/tests/check_renovate_lookup_test.sh` and `bash .github/actions/asdf-install-tooling/test.sh`, on each PR: `test.yml`. `just test-renovate-annotations` and `just test-renovate-lookup` run the first two.
+- `./.github/workflows/scripts/tests/check_renovate_annotations_test.sh` (with `PYTHON` set to a Python that has `json5`), `./.github/workflows/scripts/tests/check_renovate_lookup_test.sh` and `./.github/workflows/scripts/tests/slack_post_message_test.sh` and `bash .github/actions/asdf-install-tooling/test.sh`, on each PR: `test.yml`. `just test-renovate-annotations` and `just test-renovate-lookup` run the first two.
 - `./.github/workflows/scripts/tests/azure_rg_cleanup_test.sh`, on a PR that changes the Azure sweep, its workflow or `.github/workflows/scripts/tests/`: `azure_nightly_cleanup.yml`. `just test-azure-cleanup` runs it.
 - `./.github/workflows/scripts/tests/aws_global_db_teardown_test.sh`, on a PR that changes the AWS cleanup files: `aws_nightly_cleanup.yml`. The job logs in to AWS before the test.
 - `.tool-versions` pins `pre-commit`, Python, `just`, `shellcheck` and `yq`. The job `lint` installs them with asdf and fails when `pre-commit` does not match `.tool-versions`. `lint-global.yml` and `test.yml` pin `json5`. No file pins Docker.

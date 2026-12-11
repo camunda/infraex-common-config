@@ -151,12 +151,7 @@ jobs:
                   AZURE_CLIENT_ID: ${{ steps.secrets.outputs.AZURE_CLIENT_ID }}
                   AZURE_TENANT_ID: ${{ steps.secrets.outputs.AZURE_TENANT_ID }}
                   AZURE_SUBSCRIPTION_ID: ${{ steps.secrets.outputs.AZURE_SUBSCRIPTION_ID }}
-              run: |
-                  set -euo pipefail
-                  federated_token="$(curl -fsS -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api://AzureADTokenExchange" | jq -er .value)"
-                  echo "::add-mask::${federated_token}"
-                  az login --service-principal --username "${AZURE_CLIENT_ID}" --tenant "${AZURE_TENANT_ID}" --federated-token "${federated_token}" --allow-no-subscriptions --output none
-                  az account set --subscription "${AZURE_SUBSCRIPTION_ID}"
+              run: ./.github/workflows/scripts/azure_oidc_login.sh
 
             - name: Run Azure Cleanup Script
               if: ${{ env.should_run == 'true' }}
