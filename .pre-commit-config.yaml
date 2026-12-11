@@ -63,4 +63,4 @@ repos:
             args: [--no-progress, --min-severity=high, --config=.github/zizmor.yml]
             # `forbidden-uses` reads each `repo:` of this file as a GitHub repository. Those are
             # pre-commit hook repositories, not Actions.
-            exclude: ^\.pre-commit-config\.yaml$
+            exclude: ^(baseline/)?\.pre-commit-config\.yaml$
