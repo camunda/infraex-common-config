@@ -172,21 +172,24 @@
       description: Needs terraform. Takes --args=<terraform fmt flag>.
       entry: ./pre_commit_hooks/terraform_hooks.sh fmt
       language: script
-      types: [terraform]
+      files: (\.tf|\.tfvars)$
+      exclude: \.terraform/.*$
 
     - id: terraform_tflint
       name: tflint
       description: Needs tflint. Takes --args=<tflint flag>; __GIT_WORKING_DIR__ is the repository root.
       entry: ./pre_commit_hooks/terraform_hooks.sh tflint
       language: script
-      types: [terraform]
+      files: (\.tf|\.tfvars)$
+      exclude: \.terraform/.*$
 
     - id: terraform_docs
       name: terraform-docs
       description: Needs terraform-docs. Takes --args=<terraform-docs flag>.
       entry: ./pre_commit_hooks/terraform_hooks.sh docs
       language: script
-      types: [terraform]
+      files: (\.tf|\.terraform\.lock\.hcl)$
+      exclude: \.terraform/.*$
 
     - id: go-fmt
       name: gofmt
