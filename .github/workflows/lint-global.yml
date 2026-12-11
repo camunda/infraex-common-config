@@ -177,10 +177,11 @@ jobs:
               if: steps.hooks.outputs.found == 'true'
               uses: ./.infraex-common-config/.github/actions/asdf-install-tooling
 
-            # The checkout above must not reach the auto-fix patch, which stages every change.
-            - name: Remove the installer checkout
+            # The checkout above must not reach the auto-fix patch, which stages every change. The
+            # folder has to stay: the runner reads the action again in the post-job step.
+            - name: Keep the installer checkout out of git
               if: steps.hooks.outputs.found == 'true'
-              run: rm -rf .infraex-common-config
+              run: echo '/.infraex-common-config/' >> .git/info/exclude
 
             # What used to stand here was `apt-get install libsqlite3-dev libbz2-dev
             # liblzma-dev`, on every run, ahead of the step above. It cost 3m45 on 2026-08-19
