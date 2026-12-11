@@ -1,0 +1,41 @@
+---
+name: Azure login with OIDC
+description: |
+    Logs the Azure CLI in with the GitHub OIDC token of the job (federated credential). It replaces
+    `azure/login` for callers that cannot use third-party actions. The calling job needs the
+    `id-token: write` permission, and the runner needs `az` and `jq`.
+
+inputs:
+    client-id:
+        description: Client ID of the Azure app registration or managed identity.
+        required: true
+    tenant-id:
+        description: Azure tenant ID.
+        required: true
+    subscription-id:
+        description: Azure subscription ID to select after the login.
+        required: true
+
+runs:
+    using: composite
+    steps:
+        - name: Log in to Azure
+          shell: bash
+          env:
+              AZURE_CLIENT_ID: ${{ inputs.client-id }}
+              AZURE_TENANT_ID: ${{ inputs.tenant-id }}
+              AZURE_SUBSCRIPTION_ID: ${{ inputs.subscription-id }}
+          run: |
+              set -euo pipefail
+
+              if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
+                echo "::error::ACTIONS_ID_TOKEN_REQUEST_URL is not set. Grant 'id-token: write' to the job."
+                exit 1
+              fi
+              oidc_token="$(curl --fail --silent --show-error --retry 3 \
+                  --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+                  "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api://AzureADTokenExchange" | jq -er '.value')"
+              echo "::add-mask::${oidc_token}"
+              az login --service-principal --username "${AZURE_CLIENT_ID}" --tenant "${AZURE_TENANT_ID}" \
+                  --federated-token "${oidc_token}" --allow-no-subscriptions --output none
+              az account set --subscription "${AZURE_SUBSCRIPTION_ID}"

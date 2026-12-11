@@ -1,0 +1,105 @@
+---
+name: Check links with lychee
+description: |
+    Runs lychee from a pinned container image and, when links are broken, can open or update a GitHub
+    issue with the report. It replaces `lycheeverse/lychee-action` and `peter-evans/create-issue-from-file`
+    for callers that cannot use third-party actions. The runner needs Docker. To report in an issue, the
+    calling job needs `issues: write`. The step fails when a link is broken, after the issue is written.
+
+inputs:
+    config:
+        description: Path of the lychee configuration file.
+        default: lychee-links.toml
+    paths:
+        description: Paths and globs to check, one for each line, unquoted. Empty checks `.`, `*.md` and `./**/*.md`.
+        default: ''
+    cache:
+        description: Keep the lychee cache in `.lycheecache` (restore it with `actions/cache`).
+        default: 'false'
+    token:
+        description: GitHub token for lychee, against the rate limit of github.com links.
+        default: ''
+    report-issue:
+        description: Write the report to an issue when links are broken (`true` or `false`).
+        default: 'false'
+    issue-number:
+        description: Issue to update with the report. Empty opens a new issue.
+        default: ''
+    issue-title:
+        description: Title of the issue.
+        default: Link Checker Report
+    issue-labels:
+        description: Labels of the issue, separated by commas.
+        default: report,automated issue
+    image:
+        description: lychee container image, pinned by tag and digest.
+        # renovate: datasource=docker depName=lycheeverse/lychee
+        default: lycheeverse/lychee:0.24.2@sha256:e2d19e57cf6ab037026f20b8e449a1f30d9d7f81eef4194763aab2eab20bd28d
+
+runs:
+    using: composite
+    steps:
+        - name: Check links
+          id: lychee
+          shell: bash
+          env:
+              GITHUB_TOKEN: ${{ inputs.token }}
+              LYCHEE_CONFIG: ${{ inputs.config }}
+              LYCHEE_PATHS: ${{ inputs.paths }}
+              LYCHEE_CACHE: ${{ inputs.cache }}
+              LYCHEE_IMAGE: ${{ inputs.image }}
+          run: |
+              set -uo pipefail
+
+              mkdir -p lychee
+              if [[ -z "${LYCHEE_PATHS}" ]]; then
+                LYCHEE_PATHS=$'.\n*.md\n./**/*.md'
+              fi
+              mapfile -t paths <<< "${LYCHEE_PATHS}"
+              args=(--config "${LYCHEE_CONFIG}" --verbose --no-progress --output lychee/out.md)
+              if [[ "${LYCHEE_CACHE}" == "true" ]]; then
+                args+=(--cache --max-cache-age 1d)
+              fi
+              docker_args=(--rm --init --user "$(id -u):$(id -g)")
+              if [[ -n "${GITHUB_TOKEN}" ]]; then
+                docker_args+=(--env GITHUB_TOKEN)
+              fi
+              docker run "${docker_args[@]}" \
+                  --volume "${PWD}:/work" --workdir /work "${LYCHEE_IMAGE}" \
+                  "${args[@]}" "${paths[@]}"
+              echo "exit-code=$?" >> "${GITHUB_OUTPUT}"
+
+        - name: Write the report to an issue
+          if: ${{ inputs.report-issue == 'true' && steps.lychee.outputs.exit-code != '0' && hashFiles('lychee/out.md') != '' }}
+          shell: bash
+          env:
+              GH_TOKEN: ${{ inputs.token }}
+              ISSUE_NUMBER: ${{ inputs.issue-number }}
+              ISSUE_TITLE: ${{ inputs.issue-title }}
+              ISSUE_LABELS: ${{ inputs.issue-labels }}
+          run: |
+              set -euo pipefail
+
+              label_args=()
+              IFS=',' read -ra labels <<< "${ISSUE_LABELS}"
+              for label in "${labels[@]}"; do
+                label_args+=(--add-label "${label}")
+              done
+              if [[ -n "${ISSUE_NUMBER}" ]]; then
+                gh issue edit "${ISSUE_NUMBER}" --repo "${GITHUB_REPOSITORY}" --title "${ISSUE_TITLE}" \
+                    --body-file lychee/out.md "${label_args[@]}"
+              else
+                create_args=()
+                for label in "${labels[@]}"; do create_args+=(--label "${label}"); done
+                gh issue create --repo "${GITHUB_REPOSITORY}" --title "${ISSUE_TITLE}" \
+                    --body-file lychee/out.md "${create_args[@]}"
+              fi
+
+        - name: Fail when links are broken
+          if: ${{ steps.lychee.outputs.exit-code != '0' }}
+          shell: bash
+          env:
+              EXIT_CODE: ${{ steps.lychee.outputs.exit-code }}
+          run: |
+              echo "::error::lychee found broken links (exit code ${EXIT_CODE})."
+              exit 1
