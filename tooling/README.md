@@ -58,7 +58,7 @@ The script installs tools from a package registry (`pip` or `npm`) in their own 
 | awscli | `awscli.amazonaws.com` zip | None (AWS signs with GPG) | Linux only. On macOS install the vendor `.pkg` |
 | bats | Source archive of `bats-core` | None published | TLS only |
 | pre-commit, yamllint, black, codespell, azure-cli | PyPI | Package integrity by pip | Needs `python3` on `PATH` |
-| yamlfmt | PyPI (`ruamel.yaml`) and `tooling/yamlfmt.py` | Package integrity by pip | Version is the `ruamel.yaml` version |
+| camunda-yamlfmt | PyPI (`ruamel.yaml`) and `tooling/yamlfmt.py` | Package integrity by pip | Installs the `yamlfmt` command. The version is the `ruamel.yaml` version. The name differs from `yamlfmt` so that Renovate does not read it as google/yamlfmt |
 | pnpm, yarn, markdownlint-cli, renovate | npm registry | Package integrity by npm | Needs `npm` on `PATH`, so pin `nodejs` first |
 | crev | `camunda/crev` at tag `v<version>` | Git tag | Runs the `bin/install` of the repository, needs `go` and `git` |
 | python | Not installed here | | CI uses `actions/setup-python`. Locally, use your package manager and match the minor version |
@@ -85,7 +85,7 @@ The hooks in `.pre-commit-hooks.yaml` run tools that are already on `PATH`, or t
 | `renovate-config-validator` | `nodejs`, `renovate` | `renovatebot/pre-commit-hooks` |
 | `shellcheck` | `shellcheck` | `shellcheck-py/shellcheck-py`, `koalaman/shellcheck-precommit` |
 | `yamllint` | `python`, `yamllint` | `adrienverge/yamllint` |
-| `yamlfmt` | `python`, `yamlfmt` | `jumanjihouse/pre-commit-hook-yamlfmt` |
+| `yamlfmt` | `python`, `camunda-yamlfmt` | `jumanjihouse/pre-commit-hook-yamlfmt` |
 | `hadolint` | `hadolint` | `hadolint/hadolint` |
 | `markdownlint`, `markdownlint-fix` | `nodejs`, `markdownlint-cli` | `igorshubovych/markdownlint-cli` |
 | `codespell` | `python`, `codespell` | `codespell-project/codespell` |
@@ -100,5 +100,5 @@ Differences from the replaced hooks:
 - `check-yaml` uses `yq` for the syntax check, so it accepts what `yq` accepts. `check-json` and `check-toml` use the Python standard library (`tomllib` needs Python 3.11 or later).
 - `check-added-large-files` checks only the files staged as added, unless you pass `--enforce-all`. This matches the upstream default.
 - `terraform_fmt`, `terraform_tflint` and `terraform_docs` accept `--args=<flag>` and expand `__GIT_WORKING_DIR__`. They run once for each directory with a changed file. There is no `terraform_validate`.
-- `yamlfmt` is the one hook that still runs a third-party library: `ruamel.yaml`, the library the replaced hook used, pinned in `.tool-versions` as `yamlfmt <ruamel.yaml version>`. Its layout is the same as the replaced hook (4-space mappings, `---` start).
+- `yamlfmt` is the one hook that still runs a third-party library: `ruamel.yaml`, the library the replaced hook used, pinned in `.tool-versions` as `camunda-yamlfmt <ruamel.yaml version>`. Its layout is the same as the replaced hook (4-space mappings, `---` start).
 - `renovate-config-validator` needs `renovate` from npm, which is large. It is the same package that the replaced hook installed.
