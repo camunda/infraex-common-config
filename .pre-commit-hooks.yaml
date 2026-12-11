@@ -93,7 +93,8 @@
     - id: zizmor
       name: zizmor
       description: Needs zizmor. Set GH_TOKEN to enable the online audits.
-      entry: zizmor --no-progress
+      entry: zizmor
+      args: [--no-progress]
       language: system
       types: [yaml]
       files: (^|/)(\.github/(workflows/[^/]+|dependabot)\.ya?ml|action\.ya?ml|\.pre-commit-(config|hooks)\.ya?ml)$
