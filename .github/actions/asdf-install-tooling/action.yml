@@ -71,7 +71,11 @@ runs:
                 version="$(awk '$1 == "python" {print $2; exit}' "$tool_file")"
                 [ -z "$version" ] || break
               done
-              if [[ -n "$version" && ! "$version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+              # `system` and `path:` pins name an interpreter the caller already provides.
+              if [[ "$version" =~ ^(system|path:.*|ref:.*)$ ]]; then
+                echo "::notice::python is pinned to '${version}': not installing Python."
+                version=""
+              elif [[ -n "$version" && ! "$version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
                 echo "::error::Unsupported python version '${version}' in .tool-versions." >&2
                 exit 1
               fi

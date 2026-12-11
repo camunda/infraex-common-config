@@ -11,7 +11,7 @@ shift
 case "$cmd" in
   fmt)
     [ $# -gt 0 ] || exit 0
-    changed="$(gofmt -l -w "$@")"
+    changed="$(gofmt -l -w "$@")" || exit 1
     [ -z "$changed" ] || { echo "$changed"; exit 1; }
     ;;
   mod-tidy)
