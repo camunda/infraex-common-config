@@ -21,6 +21,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEFS="${CAMUNDA_TOOLS_DEFS:-$HERE/tools}" # tests point this at fixtures
 ROOT="${CAMUNDA_TOOLS_DIR:-$HOME/.camunda-tools}"
 BIN="$ROOT/bin"
+mkdir -p "$BIN"
+PATH="$BIN:$PATH" # a tool that needs another (yarn needs npm, crev needs go) finds the pinned one
 
 files=()
 only=()
@@ -185,6 +187,8 @@ install_one() { # tool version
       raw | tar | zip)
         fetch "$URL" "$tmp/$ASSET"
         sum="$(expected_sum)"
+        # A checksum source that does not list the asset must not downgrade to TLS only.
+        case "$SUM" in none:*) ;; *) [ -n "$sum" ] || fail "$tool $version: no checksum for $ASSET in ${SUM#*:}" ;; esac
         if [ -n "$sum" ]; then
           actual="$(digest "$tmp/$ASSET" "$sum")"
           [ "$actual" = "$sum" ] || fail "$tool $version: checksum mismatch for $ASSET (expected $sum, got $actual)"
@@ -224,18 +228,25 @@ check_one() { # tool version
 
 LINKED=()
 bad=0
-for file in "${files[@]}"; do
-  [ -f "$file" ] || fail "$file not found"
-  while read -r tool versions; do
-    versions="${versions%%#*}"
-    case "$tool" in '' | '#'*) continue ;; esac
-    if [ "${#only[@]}" -gt 0 ]; then case " ${only[*]} " in *" $tool "*) ;; *) continue ;; esac; fi
-    for version in $versions; do
-      case "$version" in system | path:* | ref:*) continue ;; esac
-      if [ "$mode" = check ]; then (check_one "$tool" "$version") || bad=1; else install_one "$tool" "$version"; fi
-      break # only the first version of a line is the active one
-    done
-  done < "$file"
+# The runtimes first: yarn, pnpm and the other npm tools need node, and crev needs go.
+for phase in runtimes others; do
+  for file in "${files[@]}"; do
+    [ -f "$file" ] || fail "$file not found"
+    while read -r -u 3 tool versions; do
+      versions="${versions%%#*}"
+      case "$tool" in '' | '#'*) continue ;; esac
+      case "$tool" in
+        golang | nodejs) [ "$phase" = runtimes ] || continue ;;
+        *) [ "$phase" = others ] || continue ;;
+      esac
+      if [ "${#only[@]}" -gt 0 ]; then case " ${only[*]} " in *" $tool "*) ;; *) continue ;; esac; fi
+      for version in $versions; do
+        case "$version" in system | path:* | ref:*) continue ;; esac
+        if [ "$mode" = check ]; then (check_one "$tool" "$version") || bad=1; else install_one "$tool" "$version"; fi
+        break # only the first version of a line is the active one
+      done
+    done 3< "$file" # fd 3: an installer that reads stdin must not eat the rest of the file
+  done
 done
 
 [ "$mode" = check ] && exit "$bad"

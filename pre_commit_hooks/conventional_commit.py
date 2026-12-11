@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Check a commit message against Conventional Commits (commit-msg hook).
 
-Usage: conventional_commit.py [--strict] [--force-scope] [--types T ...] COMMIT_MSG_FILE
+Usage: conventional_commit.py [--strict] [--force-scope] [TYPE ...] COMMIT_MSG_FILE
+Types are positional, as in compilerla/conventional-pre-commit; the last argument is the message file.
 --strict      also refuse merge, fixup! and squash! commits
 --force-scope require a scope: type(scope): subject
 """
@@ -16,9 +17,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--force-scope", action="store_true")
-    parser.add_argument("--types", nargs="+", default=DEFAULT_TYPES)
-    parser.add_argument("msg_file")
+    parser.add_argument("args", nargs="+", metavar="[TYPE ...] COMMIT_MSG_FILE")
     args = parser.parse_args()
+    args.msg_file = args.args[-1]
+    args.types = args.args[:-1] or DEFAULT_TYPES
 
     with open(args.msg_file, encoding="utf-8") as f:
         lines = [line for line in f.read().splitlines() if not line.startswith("#")]

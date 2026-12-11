@@ -41,6 +41,10 @@ rm -rf "$TMP/root"
 if HELLO_SUM="list:file://$TMP/assets/sums-bad" run -f "$TMP/tv" > /dev/null 2>&1; then fail "a wrong checksum was accepted"; fi
 [ ! -e "$TMP/root/bin/hello" ] || fail "a rejected download was linked"
 
+printf 'deadbeef  other\n' > "$TMP/assets/sums-missing"
+rm -rf "$TMP/root"
+if HELLO_SUM="list:file://$TMP/assets/sums-missing" run -f "$TMP/tv" > /dev/null 2>&1; then fail "a checksum list without the asset downgraded to TLS only"; fi
+
 run_none() { HELLO_SUM="none:test" run "$@"; }
 out="$(run_none -f "$TMP/tv" 2>&1)"
 case "$out" in *'no checksum to verify'*) ;; *) fail "no warning without a checksum" ;; esac
