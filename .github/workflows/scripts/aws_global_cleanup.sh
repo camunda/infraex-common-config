@@ -327,7 +327,7 @@ if [ -n "$bucket_ids" ]; then
 
     for bucket in "${buckets[@]}"
     do
-        if echo "${keeplist_buckets[@]}" | grep -qw "$bucket"; then
+        if grep -qw "$bucket" < <(echo "${keeplist_buckets[@]}"); then
             echo "Bucket $bucket is in the keeplist, skipping deletion."
         else
             echo "Emptying bucket (all object versions and delete markers): $bucket"
