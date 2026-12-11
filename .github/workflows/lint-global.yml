@@ -602,14 +602,25 @@ jobs:
                   echo "files=${files}" >> "$GITHUB_OUTPUT"
                   printf 'rules: {}\n' > "${RUNNER_TEMP}/zizmor.yml"
 
-            - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+            - name: Install zizmor
               if: steps.inputs.outputs.files != ''
-              with:
-                  inputs: ${{ steps.inputs.outputs.files }}
-                  min-severity: high
-                  config: ${{ runner.temp }}/zizmor.yml
-                  advanced-security: false
-                  annotations: false
+              run: |
+                  set -euo pipefail
+                  python3 -m venv "${RUNNER_TEMP}/zizmor-venv"
+                  # renovate: datasource=pypi depName=zizmor
+                  ZIZMOR_VERSION="1.33.1"
+                  "${RUNNER_TEMP}/zizmor-venv/bin/pip" install --quiet "zizmor==${ZIZMOR_VERSION}"
+
+            - name: Run zizmor with the online audits
+              if: steps.inputs.outputs.files != ''
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  ZIZMOR_FILES: ${{ steps.inputs.outputs.files }}
+              run: |
+                  set -euo pipefail
+                  # shellcheck disable=SC2086 # the file list is space-separated on purpose
+                  "${RUNNER_TEMP}/zizmor-venv/bin/zizmor" --no-progress --min-severity high \
+                    --config "${RUNNER_TEMP}/zizmor.yml" --format plain $ZIZMOR_FILES
 
     autofix-apply:
         name: Commit pre-commit fixes

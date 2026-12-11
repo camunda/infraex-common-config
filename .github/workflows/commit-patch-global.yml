@@ -184,12 +184,9 @@ jobs:
                       exit 1
                   fi
 
-                  # getsentry/action-github-commit sends every file to the API as
-                  # Buffer.from(content).toString(), i.e. decoded as UTF-8, and hardcodes mode
-                  # 100644. Binary content comes out mangled and permissions are lost. The patch
-                  # carries both faithfully -- it is measured and applied with --binary -- so
-                  # nothing upstream notices; refuse rather than commit something quietly wrong.
-                  # Deletions are fine: the action handles them with `sha: null`.
+                  # the commit step lists changes with `git ls-files -om` and handles text files
+                  # and deletions only. Binary content and mode changes are refused rather than
+                  # committed quietly wrong.
                   if printf '%s\n' "$numstat" | awk '$1 == "-" && $2 == "-" { found = 1 } END { exit !found }'; then
                       echo "::error::The patch changes binary files, which the commit step would corrupt."
                       exit 1
@@ -221,7 +218,7 @@ jobs:
                   # `git apply` refuses paths outside the working tree, so the patch cannot reach
                   # the runner's filesystem. It is applied, never executed.
                   #
-                  # The changes are left unstaged on purpose: action-github-commit collects them
+                  # The changes are left unstaged on purpose: the commit step collects them
                   # with `git ls-files -om`, which compares the working tree against the index.
                   git apply --stat --binary "$patch_path"
                   git apply --check --binary "$patch_path"
@@ -273,7 +270,42 @@ jobs:
                   vault-url: ${{ secrets.vault-addr }}
 
             - name: Commit the changes
-              uses: getsentry/action-github-commit@5972d5f578ad77306063449e718c0c2a6fbc4ae1 # v2.1.0
-              with:
-                  github-token: ${{ steps.generate-github-token.outputs.token }}
-                  message: ${{ inputs.commit-message }}
+              env:
+                  GH_TOKEN: ${{ steps.generate-github-token.outputs.token }}
+                  COMMIT_MESSAGE: ${{ inputs.commit-message }}
+                  HEAD_REF: ${{ inputs.head-ref }}
+              run: |
+                  set -euo pipefail
+
+                  # Commit through the Git data API so GitHub signs it with the App identity.
+                  # The parent is the remote branch tip at this moment, as the previous commit
+                  # action did.
+                  parent=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${HEAD_REF}" --jq '.object.sha')
+                  base_tree=$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${parent}" --jq '.tree.sha')
+
+                  entries="${RUNNER_TEMP}/tree-entries.jsonl"
+                  : > "$entries"
+                  while IFS= read -r -d '' file; do
+                      if [ -e "$file" ]; then
+                          mode=$(git ls-files -s -- "$file" | awk 'NR == 1 { print $1 }')
+                          base64 < "$file" | tr -d '\n' > "${RUNNER_TEMP}/blob.b64"
+                          blob=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/git/blobs" \
+                              -f encoding=base64 -F content=@"${RUNNER_TEMP}/blob.b64" --jq '.sha')
+                          jq -cn --arg p "$file" --arg m "${mode:-100644}" --arg s "$blob" \
+                              '{path: $p, mode: $m, type: "blob", sha: $s}' >> "$entries"
+                      else
+                          jq -cn --arg p "$file" '{path: $p, mode: "100644", type: "blob", sha: null}' >> "$entries"
+                      fi
+                  done < <(git ls-files -om --exclude-standard -z | sort -zu)
+
+                  if [ ! -s "$entries" ]; then
+                      echo "::error::The patch left no change to commit."
+                      exit 1
+                  fi
+
+                  tree=$(jq -s --arg b "$base_tree" '{base_tree: $b, tree: .}' "$entries" \
+                      | gh api -X POST "repos/${GITHUB_REPOSITORY}/git/trees" --input - --jq '.sha')
+                  commit=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/git/commits" \
+                      -f message="$COMMIT_MESSAGE" -f tree="$tree" -f "parents[]=${parent}" --jq '.sha')
+                  gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/heads/${HEAD_REF}" \
+                      -f sha="$commit" -F force=false --jq '.object.sha'

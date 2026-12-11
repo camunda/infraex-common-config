@@ -18,6 +18,8 @@ on:
     pull_request:
         paths:
             - .github/workflows/permanent_resources_audit.yml
+            - .github/workflows/scripts/slack_post_message.sh
+            - .github/workflows/scripts/azure_oidc_login.sh
             - .github/config/permanent_resources_azure_allowlist.yml
             - .github/config/permanent_resources_audit_cloud_nuke.yml
 
@@ -123,14 +125,13 @@ jobs:
 
             - name: Import Secrets
               id: secrets
-              uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@0cbed0abd24f0b039d2fcb4979aa2addbf78ea07 # PR 689 head
               with:
                   url: ${{ secrets.VAULT_ADDR }}
-                  method: jwt
                   path: ${{ secrets.VAULT_JWT_PATH }}
                   role: ${{ secrets.VAULT_JWT_ROLE }}
-                  jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
-                  exportEnv: false
+                  jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+                  export_env: false
                   secrets: |
                       secret/data/products/infrastructure-experience/ci/common SLACK_BOT_TOKEN;
 
@@ -436,11 +437,9 @@ jobs:
 
             - name: Post Audit Report to Slack
               if: steps.region-check.outputs.region_disabled != 'true' && steps.cloud-nuke-audit.outputs.UNALLOWLISTED_COUNT > 0
-              uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
-              with:
-                  method: chat.postMessage
-                  token: ${{ steps.secrets.outputs.SLACK_BOT_TOKEN }}
-                  payload: |
+              env:
+                  SLACK_BOT_TOKEN: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
+                  SLACK_PAYLOAD: |
                       {
                         "channel": "${{ steps.slack-channel.outputs.channel }}",
                         "unfurl_links": false,
@@ -500,14 +499,13 @@ jobs:
                           }
                         ]
                       }
+              run: ./.github/workflows/scripts/slack_post_message.sh
 
             - name: Post ELBv2 target group audit to Slack
               if: steps.region-check.outputs.region_disabled != 'true' && steps.tg-audit.outputs.TG_ALERT == 'true'
-              uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
-              with:
-                  method: chat.postMessage
-                  token: ${{ steps.secrets.outputs.SLACK_BOT_TOKEN }}
-                  payload: |
+              env:
+                  SLACK_BOT_TOKEN: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
+                  SLACK_PAYLOAD: |
                       {
                         "channel": "${{ steps.slack-channel.outputs.channel }}",
                         "unfurl_links": false,
@@ -567,6 +565,7 @@ jobs:
                           }
                         ]
                       }
+              run: ./.github/workflows/scripts/slack_post_message.sh
 
     aws-s3-global-audit:
         runs-on: ubuntu-latest
@@ -583,14 +582,13 @@ jobs:
 
             - name: Import Secrets
               id: secrets
-              uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@0cbed0abd24f0b039d2fcb4979aa2addbf78ea07 # PR 689 head
               with:
                   url: ${{ secrets.VAULT_ADDR }}
-                  method: jwt
                   path: ${{ secrets.VAULT_JWT_PATH }}
                   role: ${{ secrets.VAULT_JWT_ROLE }}
-                  jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
-                  exportEnv: false
+                  jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+                  export_env: false
                   secrets: |
                       secret/data/products/infrastructure-experience/ci/common SLACK_BOT_TOKEN;
 
@@ -736,11 +734,9 @@ jobs:
 
             - name: Post Audit Report to Slack
               if: steps.s3-audit.outputs.UNALLOWLISTED_COUNT > 0
-              uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
-              with:
-                  method: chat.postMessage
-                  token: ${{ steps.secrets.outputs.SLACK_BOT_TOKEN }}
-                  payload: |
+              env:
+                  SLACK_BOT_TOKEN: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
+                  SLACK_PAYLOAD: |
                       {
                         "channel": "${{ steps.slack-channel.outputs.channel }}",
                         "unfurl_links": false,
@@ -800,6 +796,7 @@ jobs:
                           }
                         ]
                       }
+              run: ./.github/workflows/scripts/slack_post_message.sh
 
     azure-list-regions:
         runs-on: ubuntu-latest
@@ -814,25 +811,24 @@ jobs:
 
             - name: Import Secrets
               id: secrets
-              uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@0cbed0abd24f0b039d2fcb4979aa2addbf78ea07 # PR 689 head
               with:
                   url: ${{ secrets.VAULT_ADDR }}
-                  method: jwt
                   path: ${{ secrets.VAULT_JWT_PATH }}
                   role: ${{ secrets.VAULT_JWT_ROLE }}
-                  jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
-                  exportEnv: true
+                  jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+                  export_env: true
                   secrets: |
                       secret/data/products/infrastructure-experience/ci/common AZURE_CLIENT_ID;
                       secret/data/products/infrastructure-experience/ci/common AZURE_TENANT_ID;
                       secret/data/products/infrastructure-experience/ci/common AZURE_SUBSCRIPTION_ID;
 
             - name: Azure Login with OIDC
-              uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
-              with:
-                  client-id: ${{ steps.secrets.outputs.AZURE_CLIENT_ID }}
-                  tenant-id: ${{ steps.secrets.outputs.AZURE_TENANT_ID }}
-                  subscription-id: ${{ steps.secrets.outputs.AZURE_SUBSCRIPTION_ID }}
+              env:
+                  AZURE_CLIENT_ID: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_CLIENT_ID }}
+                  AZURE_TENANT_ID: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_TENANT_ID }}
+                  AZURE_SUBSCRIPTION_ID: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_SUBSCRIPTION_ID }}
+              run: ./.github/workflows/scripts/azure_oidc_login.sh
 
             - name: Get all Azure regions
               id: get-regions
@@ -861,14 +857,13 @@ jobs:
 
             - name: Import Secrets
               id: secrets
-              uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@0cbed0abd24f0b039d2fcb4979aa2addbf78ea07 # PR 689 head
               with:
                   url: ${{ secrets.VAULT_ADDR }}
-                  method: jwt
                   path: ${{ secrets.VAULT_JWT_PATH }}
                   role: ${{ secrets.VAULT_JWT_ROLE }}
-                  jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
-                  exportEnv: true
+                  jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+                  export_env: true
                   secrets: |
                       secret/data/products/infrastructure-experience/ci/common AZURE_CLIENT_ID;
                       secret/data/products/infrastructure-experience/ci/common AZURE_TENANT_ID;
@@ -876,11 +871,11 @@ jobs:
                       secret/data/products/infrastructure-experience/ci/common SLACK_BOT_TOKEN;
 
             - name: Azure Login with OIDC
-              uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
-              with:
-                  client-id: ${{ steps.secrets.outputs.AZURE_CLIENT_ID }}
-                  tenant-id: ${{ steps.secrets.outputs.AZURE_TENANT_ID }}
-                  subscription-id: ${{ steps.secrets.outputs.AZURE_SUBSCRIPTION_ID }}
+              env:
+                  AZURE_CLIENT_ID: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_CLIENT_ID }}
+                  AZURE_TENANT_ID: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_TENANT_ID }}
+                  AZURE_SUBSCRIPTION_ID: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_SUBSCRIPTION_ID }}
+              run: ./.github/workflows/scripts/azure_oidc_login.sh
 
             - name: Check region accessibility
               id: region-check
@@ -1039,11 +1034,9 @@ jobs:
 
             - name: Post Azure Audit Report to Slack
               if: steps.region-check.outputs.region_disabled != 'true' && steps.azure-audit.outputs.UNALLOWLISTED_RG_COUNT > 0
-              uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
-              with:
-                  method: chat.postMessage
-                  token: ${{ steps.secrets.outputs.SLACK_BOT_TOKEN }}
-                  payload: |
+              env:
+                  SLACK_BOT_TOKEN: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
+                  SLACK_PAYLOAD: |
                       {
                         "channel": "${{ steps.slack-channel.outputs.channel }}",
                         "unfurl_links": false,
@@ -1103,6 +1096,7 @@ jobs:
                           }
                         ]
                       }
+              run: ./.github/workflows/scripts/slack_post_message.sh
 
     notify-on-failure:
         runs-on: ubuntu-latest
