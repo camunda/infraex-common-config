@@ -81,7 +81,7 @@ load() {
   # paths and URLs, so only plain characters pass.
   [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || fail "Invalid tool name '$1' in .tool-versions"
   [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || fail "Invalid version '$2' for $1 in .tool-versions"
-  URL='' FORMAT='' BINS='' SUM='' PKG='' UNMANAGED='' ASSET='' BIN_DIR_ON_PATH=''
+  URL='' FORMAT='' BINS='' SUM='' PKG='' UNMANAGED='' ASSET='' BIN_DIR_ON_PATH='' STRIP=0
   [ -f "$DEFS/$1.sh" ] || fail "No installer definition for '$1'. Add tooling/tools/$1.sh."
   # shellcheck disable=SC2034 # read by the tool definitions
   VERSION="$2"
@@ -133,7 +133,8 @@ link_bins() { # tool dir
     case "$entry" in *:*) name="${entry#*:}" entry="${entry%%:*}" ;; *) name="${entry##*/}" ;; esac
     # The exact path wins; otherwise search below a top-level directory of the archive (helm/linux-arm64/helm).
     src="$2/${entry}"
-    [ -e "$src" ] || src="$(find "$2" \( -type f -o -type l \) -path "*/${entry}" | head -n 1)"
+    # Several matches: the shortest path is the real one (node: bin/npm, not lib/node_modules/npm/bin/npm).
+    [ -e "$src" ] || src="$(find "$2" \( -type f -o -type l \) -path "*/${entry}" | awk '{print length($0) " " $0}' | sort -n | head -n 1 | cut -d' ' -f2-)"
     [ -n "$src" ] || fail "$1: binary '$entry' not found in $2"
     chmod +x "$src" 2> /dev/null || true
     [ -n "$first" ] || first="$src"
@@ -197,7 +198,7 @@ install_one() { # tool version
         fi
         case "$FORMAT" in
           raw) first="${BINS%% *}"; cp "$tmp/$ASSET" "$dir/${first%%:*}" ;;
-          tar) tar -xf "$tmp/$ASSET" -C "$dir" ;;
+          tar) tar -xf "$tmp/$ASSET" -C "$dir" --strip-components="$STRIP" ;;
           zip) unzip -q "$tmp/$ASSET" -d "$dir" ;;
         esac
         BINS_ROOT="$dir"
