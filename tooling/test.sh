@@ -26,11 +26,16 @@ SUM="\${HELLO_SUM:-list:file://$TMP/assets/sums-good}"
 FORMAT=raw BINS=hello
 DEF
 printf 'hello 1.0.0\n' > "$TMP/tv"
+printf 'FORMAT=raw BINS="hello:hi"\nURL="file://%s/assets/hello"\nSUM="none:test"\n' "$TMP" > "$TMP/defs/renamed.sh"
+printf 'renamed 1.0.0\n' > "$TMP/tv-renamed"
 printf 'hello 2.0.0\n' > "$TMP/tv2"
 run() { CAMUNDA_TOOLS_DEFS="$TMP/defs" CAMUNDA_TOOLS_DIR="$TMP/root" "$HERE/install-tools.sh" "$@"; }
 
 run -f "$TMP/tv" > /dev/null 2>&1 || fail "install with a good checksum"
 [ "$("$TMP/root/bin/hello")" = hello ] || fail "installed binary does not run"
+
+run -f "$TMP/tv-renamed" > /dev/null 2>&1
+[ "$("$TMP/root/bin/hi")" = hello ] || fail "name:linkname did not link under the new name"
 
 rm -rf "$TMP/root"
 if HELLO_SUM="list:file://$TMP/assets/sums-bad" run -f "$TMP/tv" > /dev/null 2>&1; then fail "a wrong checksum was accepted"; fi
