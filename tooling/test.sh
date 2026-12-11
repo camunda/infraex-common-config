@@ -103,4 +103,12 @@ if command -v gofmt > /dev/null; then
   "$H/go_hooks.sh" fmt "$TMP/a.go" > /dev/null || fail "go-fmt reported a clean file"
 fi
 
+# yamlfmt keeps the layout of the replaced hook: 4-space mappings, dashes offset by 4, `---` start.
+if python3 -m venv "$TMP/venv" > /dev/null 2>&1 && "$TMP/venv/bin/pip" install --quiet ruamel.yaml==0.17.21 > /dev/null 2>&1; then
+  printf 'a:\n  b:\n  - x: 1  # keep\n    y: "q"\n  - z\n' > "$TMP/in.yml"
+  printf -- '---\na:\n    b:\n        - x: 1 # keep\n          y: q\n        - z\n' > "$TMP/want.yml"
+  "$TMP/venv/bin/python" "$HERE/yamlfmt.py" "$TMP/in.yml"
+  cmp -s "$TMP/in.yml" "$TMP/want.yml" || fail "yamlfmt output differs from the golden file"
+fi
+
 echo "ok"

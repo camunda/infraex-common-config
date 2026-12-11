@@ -7,8 +7,7 @@ install_custom() { # $1 = install dir
   command -v go > /dev/null || fail "crev needs go on PATH (pin golang in .tool-versions)"
   command -v git > /dev/null || fail "crev needs git on PATH"
   local tmp; tmp="$(mktemp -d)"
-  git clone --quiet --branch "v${VERSION}" --depth 1 https://github.com/camunda/crev "$tmp/src" 2> /dev/null \
-    || git clone --quiet --branch "${VERSION}" --depth 1 https://github.com/camunda/crev "$tmp/src"
+  git clone --quiet --branch "v${VERSION}" --depth 1 https://github.com/camunda/crev "$tmp/src"
   mkdir -p "$tmp/download"
   mv "$tmp/src" "$tmp/download/src"
   ASDF_INSTALL_TYPE=version ASDF_INSTALL_VERSION="$VERSION" ASDF_DOWNLOAD_PATH="$tmp/download" \
