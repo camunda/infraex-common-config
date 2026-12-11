@@ -36,6 +36,10 @@ jobs:
               if: ${{ !cancelled() }}
               run: bash .github/actions/asdf-install-tooling/test.sh
 
+            - name: Run the vault-secrets tests
+              if: ${{ !cancelled() }}
+              run: bash .github/actions/vault-secrets/test.sh
+
     asdf-install-tooling:
         runs-on: ubuntu-latest
         timeout-minutes: 15
