@@ -252,7 +252,9 @@ The job `dependency review` of [`lint-global.yml`](.github/workflows/lint-global
 requests and merge groups. It compares the dependency graph of the base and the head, and fails
 when the change adds a dependency version with a known vulnerability of severity `high` or
 `critical`, in the runtime, development or unknown scope. It does not check out the caller and needs only `contents: read`. On a push or a manual
-run, the job is skipped. A private or internal caller needs GitHub Advanced Security, or the
+run, the job is skipped. In a caller whose job calling `lint-global.yml` has the id `lint`, the check is
+`lint / dependency review`. When the head snapshot of the dependency graph is missing or stale, the
+job waits and tries again instead of comparing an incomplete diff. A private or internal caller needs GitHub Advanced Security, or the
 action cannot read the dependency graph.
 
 ## CI trust boundary
