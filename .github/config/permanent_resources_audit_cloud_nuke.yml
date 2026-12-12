@@ -29,10 +29,10 @@ all:
 # buckets once for the whole account (not per region) with these regexes. List
 # every approved bucket here, regardless of the region it lives in.
 #
-# Keep in sync with the canonical keeplist consumed by aws_global_cleanup.sh:
+# aws_global_cleanup.sh also reads these regexes: the weekly global cleanup
+# skips a bucket that matches one of them or is in the canonical keeplist
 # https://github.com/camunda/infraex-terraform/blob/main/aws/s3-buckets.yml
-# A bucket listed here but absent from that file is still deleted by the
-# weekly global cleanup, so the audit would keep reporting it as missing.
+# Keep the two lists in sync anyway: other tooling reads that file.
 global:
     S3:
         exclude:
