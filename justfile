@@ -12,6 +12,10 @@ test-tooling:
 test-azure-cleanup:
     ./.github/workflows/scripts/tests/azure_rg_cleanup_test.sh
 
+# Run the S3 part of the weekly AWS global cleanup against a stubbed CLI
+test-aws-global-cleanup:
+    ./.github/workflows/scripts/tests/aws_global_cleanup_test.sh
+
 # Check that every Renovate version annotation in this repository extracts one dependency
 check-renovate-annotations:
     ./.github/workflows/scripts/check_renovate_annotations.py --preset default.json5 --root .
