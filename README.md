@@ -106,7 +106,12 @@ python3 .github/workflows/scripts/check_renovate_annotations.py --preset default
 
 ### Bucket Usage
 
-By default, any bucket not listed in <https://github.com/camunda/infraex-terraform/blob/main/aws/s3-buckets.yml> will be deleted during the daily cleanup.
+The weekly global cleanup (Saturday, in the `eu-north-1` job of `aws_nightly_cleanup.yml`) empties and deletes every bucket that is in neither keeplist:
+
+- <https://github.com/camunda/infraex-terraform/blob/main/aws/s3-buckets.yml>;
+- the `global.S3.exclude.names_regex` list of [`.github/config/permanent_resources_audit_cloud_nuke.yml`](.github/config/permanent_resources_audit_cloud_nuke.yml).
+
+It also skips, with a warning, a bucket whose policy denies `s3:DeleteBucket` or cannot be read, and it stops before deleting any bucket when the first keeplist is empty.
 For temporary tests or work, use `general-purpose-bucket-that-will-not-be-deleted`, but ensure manual cleanup to avoid data accumulation.
 
 ### Region Usage for Cloud Providers

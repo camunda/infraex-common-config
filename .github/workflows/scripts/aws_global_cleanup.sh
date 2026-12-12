@@ -146,7 +146,10 @@ empty_bucket() {
         # Also stop if some objects could not be deleted (e.g. object lock /
         # retention); otherwise we would loop forever on the same items.
         local errors
+        # With "Quiet": true a full success prints nothing, and jq prints
+        # nothing for an empty input: count that as zero errors.
         errors=$(echo "$result" | jq '.Errors // [] | length' 2>/dev/null || echo 1)
+        errors=${errors:-0}
         if [ "$errors" -gt 0 ]; then
             echo "Warning: could not fully empty bucket $bucket ($errors object error(s)); leaving it for manual cleanup"
             break
@@ -314,12 +317,70 @@ fi
 
 echo "Deleting S3 Buckets"
 
-# list of bucket not to be deleted
+# A bucket is kept when it is in either keeplist:
+# - the canonical keeplist of infraex-terraform (exact bucket names);
+# - the S3 allowlist of the permanent resources audit in this repository
+#   (anchored regexes), so approving a bucket for the audit also protects it here.
 S3_BUCKETS_URL="https://raw.githubusercontent.com/camunda/infraex-terraform/refs/heads/main/aws/s3-buckets.yml"
-keeplist=$(curl -s -H "Authorization: token $GITHUB_TOKEN" "$S3_BUCKETS_URL" | yq eval '.buckets | keys | .[]' -)
-read -r -a keeplist_buckets <<< "$(echo "$keeplist" | tr '\n' ' ')"
+AUDIT_CONFIG="$(dirname "${BASH_SOURCE[0]}")/../../config/permanent_resources_audit_cloud_nuke.yml"
 
-echo "Deleting S3 Buckets"
+keeplist=$(curl -fsS -H "Authorization: token $GITHUB_TOKEN" "$S3_BUCKETS_URL" | yq eval '.buckets | keys | .[]' -)
+declare -A keeplist_buckets=()
+while read -r name; do
+    [ -n "$name" ] && keeplist_buckets["$name"]=1
+done <<< "$keeplist"
+
+audit_regexes=()
+while read -r regex; do
+    [ -n "$regex" ] && audit_regexes+=("$regex")
+done <<< "$(yq eval '.global.S3.exclude.names_regex[]' "$AUDIT_CONFIG")"
+
+# An empty keeplist would delete every bucket of the account: fail closed.
+if [ "${#keeplist_buckets[@]}" -eq 0 ] || [ "${#audit_regexes[@]}" -eq 0 ]; then
+    echo "::error title=Empty S3 keeplist::$S3_BUCKETS_URL gave ${#keeplist_buckets[@]} bucket(s) and $AUDIT_CONFIG ${#audit_regexes[@]} regex(es); refusing to delete any bucket"
+    exit 1
+fi
+
+bucket_is_kept() {
+    local bucket="$1" regex
+    [ -n "${keeplist_buckets[$bucket]+x}" ] && return 0
+    for regex in "${audit_regexes[@]}"; do
+        [[ "$bucket" =~ $regex ]] && return 0
+    done
+    return 1
+}
+
+# A bucket whose policy denies s3:DeleteBucket is meant to stay (a shared
+# Terraform state bucket, for one). Emptying it first would destroy its data and
+# then fail on delete-bucket anyway. Returns 0 when the bucket must be left alone:
+# when a Deny statement covers s3:DeleteBucket, or when the policy cannot be read.
+# A Deny that only enforces TLS (conditions on aws:SecureTransport or
+# s3:TlsVersion) protects nothing from deletion and is ignored.
+bucket_policy_denies_delete() {
+    local bucket="$1" policy
+    if ! policy=$(aws s3api get-bucket-policy --bucket "$bucket" --query Policy --output text 2>&1); then
+        if [[ "$policy" == *NoSuchBucketPolicy* ]]; then
+            return 1
+        fi
+        echo "Warning: could not read the policy of bucket $bucket: ${policy}"
+        return 0
+    fi
+    # IAM actions are case-insensitive and may hold * and ? wildcards.
+    echo "$policy" | jq -e '
+        def covers: ascii_downcase | gsub("\\*"; ".*") | gsub("\\?"; ".") as $re
+            | "s3:deletebucket" | test("^" + $re + "$");
+        def list: if type == "array" then .[] else . end;
+        def tls_only: (.Condition // {}) | [.[] | keys[] | ascii_downcase]
+            | length > 0 and all(. == "aws:securetransport" or . == "s3:tlsversion");
+        [.Statement | list | select(.Effect == "Deny" and (tls_only | not))
+            | if has("NotAction") then ([.NotAction | list | covers] | any | not)
+              else ([.Action | list | covers] | any) end]
+        | any' >/dev/null 2>&1 && return 0
+    # A policy that is not valid JSON cannot be checked: keep the bucket.
+    echo "$policy" | jq -e . >/dev/null 2>&1 || return 0
+    return 1
+}
+
 bucket_ids=$(paginate "aws s3api list-buckets" "Buckets[].Name")
 
 if [ -n "$bucket_ids" ]; then
@@ -327,8 +388,10 @@ if [ -n "$bucket_ids" ]; then
 
     for bucket in "${buckets[@]}"
     do
-        if echo "${keeplist_buckets[@]}" | grep -qw "$bucket"; then
+        if bucket_is_kept "$bucket"; then
             echo "Bucket $bucket is in the keeplist, skipping deletion."
+        elif bucket_policy_denies_delete "$bucket"; then
+            echo "::warning title=Protected S3 bucket not in the keeplist::$bucket has a bucket policy that denies s3:DeleteBucket (or one that cannot be read); skipping it. Add it to $S3_BUCKETS_URL and $AUDIT_CONFIG."
         else
             echo "Emptying bucket (all object versions and delete markers): $bucket"
             empty_bucket "$bucket"
