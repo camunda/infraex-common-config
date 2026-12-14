@@ -17,11 +17,13 @@ on:
         paths:
             - .github/workflows/aws_nightly_cleanup.yml
             - .github/config/cloud_nuke_exclusions.yml
+            - .github/config/permanent_resources_audit_cloud_nuke.yml
             - .github/workflows/scripts/aws_global_cleanup.sh
             - .github/workflows/scripts/aws_global_db_teardown.sh
             - .github/workflows/scripts/aws_regional_cleanup.sh
             - .github/workflows/scripts/aws_route53_cleanup.sh
             - .github/workflows/scripts/tests/aws_global_db_teardown_test.sh
+            - .github/workflows/scripts/tests/aws_global_cleanup_test.sh
 
 env:
     AWS_PROFILE: infraex
@@ -86,6 +88,10 @@ jobs:
                   fi
                   echo "ACTIVE_REGIONS=$ACTIVE_REGIONS" | tee -a "$GITHUB_ENV"
                   echo "CLEANUP_OLDER_THAN_BY_REGION=$CLEANUP_OLDER_THAN_BY_REGION" | tee -a "$GITHUB_ENV"
+
+            - name: Run global cleanup tests
+              if: github.event_name == 'pull_request'
+              run: bash .github/workflows/scripts/tests/aws_global_cleanup_test.sh
 
             - name: Configure AWS CLI
               uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@ffc94d10c548aa6790d55a2ae475c8861b41a6ab # main
@@ -252,6 +258,10 @@ jobs:
               timeout-minutes: 20
               if: ${{ env.should_run == 'true' }}
               run: .github/workflows/scripts/aws_route53_cleanup.sh "${{ env.AWS_REGION }}"
+
+            - name: Install asdf tools for global cleanup
+              if: ${{ env.should_run == 'true' && env.AWS_REGION == 'eu-north-1' }}
+              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@7a2e0be760ad1d12263a7dea6fd84382c1446a64 # 3.0.16
 
             # this token is used to clone the github repository containing the base modules
             - name: Generate token for GitHub

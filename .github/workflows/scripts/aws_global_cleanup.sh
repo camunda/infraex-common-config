@@ -314,10 +314,37 @@ fi
 
 echo "Deleting S3 Buckets"
 
-# list of bucket not to be deleted
+# Keep Terraform-managed buckets and the permanent buckets approved by the audit.
 S3_BUCKETS_URL="https://raw.githubusercontent.com/camunda/infraex-terraform/refs/heads/main/aws/s3-buckets.yml"
-keeplist=$(curl -s -H "Authorization: token $GITHUB_TOKEN" "$S3_BUCKETS_URL" | yq eval '.buckets | keys | .[]' -)
-read -r -a keeplist_buckets <<< "$(echo "$keeplist" | tr '\n' ' ')"
+AUDIT_CONFIG="$(dirname "${BASH_SOURCE[0]}")/../../config/permanent_resources_audit_cloud_nuke.yml"
+set +x # Do not log the GitHub token.
+if ! keeplist=$(curl -fsS -H "Authorization: token $GITHUB_TOKEN" "$S3_BUCKETS_URL" | yq -e '.buckets | select(tag == "!!map" and length > 0) | keys | .[]' -); then
+    set -x
+    echo "::error::Failed to load the S3 bucket keeplist; aborting S3 cleanup" >&2
+    exit 1
+fi
+set -x
+if [ -z "$keeplist" ]; then
+    echo "::error::The S3 bucket keeplist is empty; aborting S3 cleanup" >&2
+    exit 1
+fi
+if ! excluded_patterns=$(yq -e '.global.S3.exclude.names_regex | select(tag == "!!seq" and length > 0 and ([.[] | select(tag != "!!str" or . == "")] | length == 0)) | .[]' "$AUDIT_CONFIG") || [ -z "$excluded_patterns" ]; then
+    echo "::error::Failed to load the S3 audit exclusions; aborting S3 cleanup" >&2
+    exit 1
+fi
+
+# Validate every pattern before deleting anything, even when an earlier one matches.
+while IFS= read -r pattern; do
+    if [[ "" =~ $pattern ]]; then
+        :
+    else
+        status=$?
+        if [ "$status" -eq 2 ]; then
+            echo "::error::Invalid S3 audit exclusion regex: $pattern; aborting S3 cleanup" >&2
+            exit 1
+        fi
+    fi
+done <<< "$excluded_patterns"
 
 echo "Deleting S3 Buckets"
 bucket_ids=$(paginate "aws s3api list-buckets" "Buckets[].Name")
@@ -327,7 +354,18 @@ if [ -n "$bucket_ids" ]; then
 
     for bucket in "${buckets[@]}"
     do
-        if echo "${keeplist_buckets[@]}" | grep -qw "$bucket"; then
+        skip=false
+        if grep -Fxq -- "$bucket" <<< "$keeplist"; then
+            skip=true
+        else
+            while IFS= read -r pattern; do
+                if [[ "$bucket" =~ $pattern ]]; then
+                    skip=true
+                    break
+                fi
+            done <<< "$excluded_patterns"
+        fi
+        if [ "$skip" = true ]; then
             echo "Bucket $bucket is in the keeplist, skipping deletion."
         else
             echo "Emptying bucket (all object versions and delete markers): $bucket"
