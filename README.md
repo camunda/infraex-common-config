@@ -248,7 +248,7 @@ notice. With one, `lint` runs it with the `pre-commit` version that `.tool-versi
 
 | Hook | Checks | Rules |
 |---|---|---|
-| `action-pin-spacing` | one space before the version comment of a pinned action | [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml) |
+| `action-pin-spacing` | one space before the version comment of a pinned action | the same pattern as in [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml) |
 | actionlint | workflows, and their `run:` blocks with shellcheck | defaults |
 | zizmor | workflows, actions and pre-commit files, severity `high` | defaults, `--no-config` |
 | shellcheck | shell scripts, not `.bats` test files | defaults without `SC1091`, `--norc`, `--external-sources` |
@@ -308,9 +308,10 @@ actionlint does not know this GitHub-hosted runner label
 ([rhysd/actionlint#682](https://github.com/rhysd/actionlint/issues/682)).
 
 To change a rule, open a pull request in this repository that changes `baseline/`. The job
-`baseline` of that pull request runs the changed hook list on this repository. Renovate updates
-each `rev` and image in `baseline/.pre-commit-config.yaml`. The job `baseline` installs pre-commit
-and Go from the caller's `.tool-versions`. The caller must pin `pre-commit` there, or the job fails.
+`baseline` of that pull request runs the changed hook list on this repository. The hooks run
+tools that the job installs from [`baseline/.tool-versions`](baseline/.tool-versions), and Renovate
+updates the versions there. The job `baseline` installs pre-commit and Go from the caller's
+`.tool-versions`. The caller must pin `pre-commit` there, or the job fails.
 Without a `golang` pin, the job uses the newest `go.mod` version as the Go toolchain.
 
 ## Dependency review
@@ -408,6 +409,23 @@ If the unprivileged job keeps a Vault login for cloud credentials, and that Vaul
 read the path where the GitHub App private key lives, branch code that exfiltrates it can
 mint a token regardless. Splitting the jobs removes the token sitting next to the code; it
 does not remove that path. Where it applies, scope the Vault role away from the App key.
+
+## vault-secrets
+
+The composite action `.github/actions/vault-secrets` reads KV secrets with the same GitHub OIDC login and exports them as masked environment variables. It replaces `hashicorp/vault-action` for callers that cannot use third-party actions. The calling job needs `id-token: write`.
+
+```yaml
+- uses: camunda/infraex-common-config/.github/actions/vault-secrets@<release SHA> # <version>
+  with:
+    url: ${{ secrets.VAULT_ADDR }}
+    role: ${{ secrets.VAULT_JWT_ROLE }}
+    path: ${{ secrets.VAULT_JWT_PATH }}
+    jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+    secrets: |
+      secret/data/team/ci MY_KEY | MY_ENV;
+```
+
+The secrets are also in the JSON step output `secrets`. Set `export_env: false` to skip the environment export and read `fromJSON(steps.<id>.outputs.secrets).MY_ENV` instead.
 
 ## Composite actions that replace third-party actions
 

@@ -54,7 +54,7 @@ The script installs tools from a package registry (`pip` or `npm`) in their own 
 
 | Tool | Source | Checksum | Note |
 | --- | --- | --- | --- |
-| actionlint, eksctl, golangci-lint, goreleaser, grpcurl, just, kustomize, oras, task, terraform-docs, tflint, tfsec, jq, yq, hadolint, helm-ct, oc, ripgrep, git-cliff, nodejs, terraform, vault, kind, kubectl, helm, golang | Vendor release page | Vendor checksum file | |
+| actionlint, eksctl, golangci-lint, goreleaser, grpcurl, just, kustomize, oras, task, terraform-docs, tflint, tfsec, jq, yq, hadolint, ruff, helm-ct, oc, ripgrep, git-cliff, nodejs, terraform, vault, kind, kubectl, helm, golang | Vendor release page | Vendor checksum file | |
 | delta, mkcert, shellcheck, zizmor, direnv, helm-cr | Vendor release page | None published | TLS only |
 | awscli | `awscli.amazonaws.com` zip | None (AWS signs with GPG) | Linux only. On macOS install the vendor `.pkg` |
 | bats | Source archive of `bats-core` | None published | TLS only |
