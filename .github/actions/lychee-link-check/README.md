@@ -15,7 +15,7 @@ calling job needs `issues: write`. The step fails when a link is broken, after t
 | `config` | <p>Path of the lychee configuration file.</p> | `false` | `lychee-links.toml` |
 | `paths` | <p>Paths and globs to check, one for each line, unquoted. Empty checks <code>.</code>, <code>*.md</code> and <code>./**/*.md</code>.</p> | `false` | `""` |
 | `cache` | <p>Keep the lychee cache in <code>.lycheecache</code> (restore it with <code>actions/cache</code>).</p> | `false` | `false` |
-| `token` | <p>GitHub token for lychee, against the rate limit of github.com links.</p> | `false` | `""` |
+| `token` | <p>GitHub token for lychee, against the rate limit of github.com links. The issue report falls back to the job token.</p> | `false` | `""` |
 | `report-issue` | <p>Write the report to an issue when links are broken (<code>true</code> or <code>false</code>).</p> | `false` | `false` |
 | `issue-number` | <p>Issue to update with the report. Empty opens a new issue.</p> | `false` | `""` |
 | `issue-title` | <p>Title of the issue.</p> | `false` | `Link Checker Report` |
@@ -51,7 +51,7 @@ This action is a `composite` action.
     # Default: false
 
     token:
-    # GitHub token for lychee, against the rate limit of github.com links.
+    # GitHub token for lychee, against the rate limit of github.com links. The issue report falls back to the job token.
     #
     # Required: false
     # Default: ""

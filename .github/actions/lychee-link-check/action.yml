@@ -17,7 +17,7 @@ inputs:
         description: Keep the lychee cache in `.lycheecache` (restore it with `actions/cache`).
         default: 'false'
     token:
-        description: GitHub token for lychee, against the rate limit of github.com links.
+        description: GitHub token for lychee, against the rate limit of github.com links. The issue report falls back to the job token.
         default: ''
     report-issue:
         description: Write the report to an issue when links are broken (`true` or `false`).
@@ -64,16 +64,17 @@ runs:
               if [[ -n "${GITHUB_TOKEN}" ]]; then
                 docker_args+=(--env GITHUB_TOKEN)
               fi
+              status=0
               docker run "${docker_args[@]}" \
                   --volume "${PWD}:/work" --workdir /work "${LYCHEE_IMAGE}" \
-                  "${args[@]}" "${paths[@]}"
-              echo "exit-code=$?" >> "${GITHUB_OUTPUT}"
+                  "${args[@]}" "${paths[@]}" || status=$?
+              echo "exit-code=${status}" >> "${GITHUB_OUTPUT}"
 
         - name: Write the report to an issue
           if: ${{ inputs.report-issue == 'true' && steps.lychee.outputs.exit-code != '0' && hashFiles('lychee/out.md') != '' }}
           shell: bash
           env:
-              GH_TOKEN: ${{ inputs.token }}
+              GH_TOKEN: ${{ inputs.token || github.token }}
               ISSUE_NUMBER: ${{ inputs.issue-number }}
               ISSUE_TITLE: ${{ inputs.issue-title }}
               ISSUE_LABELS: ${{ inputs.issue-labels }}

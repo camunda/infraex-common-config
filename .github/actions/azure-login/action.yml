@@ -25,8 +25,13 @@ runs:
               AZURE_CLIENT_ID: ${{ inputs.client-id }}
               AZURE_TENANT_ID: ${{ inputs.tenant-id }}
               AZURE_SUBSCRIPTION_ID: ${{ inputs.subscription-id }}
-          run: |
+          run: |  # zizmor: ignore[github-env] -- AZURE_CONFIG_DIR is built from runner variables only
               set -euo pipefail
+
+              # Keep the credentials out of the shared ~/.azure of a persistent runner.
+              export AZURE_CONFIG_DIR="${RUNNER_TEMP}/azure-${GITHUB_RUN_ID}-${GITHUB_JOB}-$$"
+              mkdir -p "${AZURE_CONFIG_DIR}"
+              echo "AZURE_CONFIG_DIR=${AZURE_CONFIG_DIR}" >> "${GITHUB_ENV}"
 
               if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
                 echo "::error::ACTIONS_ID_TOKEN_REQUEST_URL is not set. Grant 'id-token: write' to the job."

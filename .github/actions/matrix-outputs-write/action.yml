@@ -43,3 +43,4 @@ runs:
               name: ${{ steps.write.outputs.artifact-name }}
               path: ${{ steps.write.outputs.file }}
               if-no-files-found: error
+              include-hidden-files: true
