@@ -15,7 +15,7 @@ No path needs a review from a specific team: the repository has no `CODEOWNERS` 
 - `.github/config/`: `cloud_nuke_exclusions.yml` of the AWS cleanup, `permanent_resources_audit_cloud_nuke.yml` (AWS) and `permanent_resources_azure_allowlist.yml` (Azure) of the audit.
 - `.github/renovate.json5`: the Renovate config of this repository. It extends `default.json5`.
 - `.github/zizmor.yml`: the configuration of the `zizmor` hook in `.pre-commit-config.yaml`.
-- `baseline/`: the hook list and the linter configurations that the job `baseline` of `lint-global.yml` runs on each caller. See [Baseline](README.md#baseline).
+- `baseline/`: the hook list, the tool versions (`.tool-versions`) and the linter configurations that the job `baseline` of `lint-global.yml` runs on each caller. See [Baseline](README.md#baseline).
 - `tooling/`: `install-tools.sh`, one definition for each tool in `tools/`, `yamlfmt.py` and the tests. See [tooling/README.md](tooling/README.md).
 - `pre_commit_hooks/`: the scripts of the hooks that need more than one command.
 - `.pre-commit-hooks.yaml`: the hooks that this repository publishes. They run tools from `PATH` (`language: system`) or the scripts of `pre_commit_hooks/`, so a caller needs no other hook repository.
@@ -41,7 +41,7 @@ No path needs a review from a specific team: the repository has no `CODEOWNERS` 
 ## Commands
 
 - `pre-commit run --all-files` with `.pre-commit-config.yaml`, checks `lint-self-test / pre-commit` and `lint / pre-commit`: `lint-self-test.yml` calls `lint-global.yml` on each PR and each push to `main`, and `lint.yml` calls `lint-global.yml` of a release on each PR, each merge group, each push to `main` and each manual run. The hooks check file hygiene, workflows (`action-pin-spacing`, `actionlint`, `zizmor`), the Renovate config (`renovate-config-validator`), YAML format (`yamlfmt`) and the action READMEs (`update-action-readmes-docker`, needs Docker).
-- `pre-commit run --config .infraex-common-config/baseline/.pre-commit-config.yaml --all-files`, checks `lint-self-test / baseline` and `lint / baseline`: `lint-global.yml`, called by `lint-self-test.yml` and `lint.yml`. `.infraex-common-config` is this repository at the commit of the workflow. The hooks `actionlint-docker`, `hadolint`, `terraform-fmt` and `tflint` need Docker.
+- `pre-commit run --config .infraex-common-config/baseline/.pre-commit-config.yaml --all-files`, checks `lint-self-test / baseline` and `lint / baseline`: `lint-global.yml`, called by `lint-self-test.yml` and `lint.yml`. `.infraex-common-config` is this repository at the commit of the workflow. The tools of these hooks come from `baseline/.tool-versions`.
 - `check_renovate_annotations.py --preset .infraex-common-config/default.json5 --root .`, checks `lint-self-test / renovate annotations` and `lint / renovate annotations`: `lint-global.yml`, called by `lint-self-test.yml` and `lint.yml`. Locally: `just check-renovate-annotations`.
 - Renovate in lookup mode, then `check_renovate_lookup.py --report <report> --root .`, check `lint-self-test / renovate lookup`: `lint-global.yml`. `lint-self-test.yml` turns it on with `check-renovate-lookup: true`.
 - When `renovate[bot]` or `smx-misc[bot]` triggers the run on a same-repository PR, `lint-global.yml` commits the pre-commit fixes with the title `chore: update files from pre-commit run`.
