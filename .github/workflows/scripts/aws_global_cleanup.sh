@@ -335,6 +335,7 @@ if ! excluded_patterns=$(yq -e '.global.S3.exclude.names_regex | select(tag == "
 fi
 
 # Validate every pattern before deleting anything, even when an earlier one matches.
+matches_empty_string() { [[ "" =~ $1 ]]; }
 if [ -n "$excluded_patterns" ]; then
     broad_pattern='^\^\(*\.[*+]\)*\$$'
     while IFS= read -r pattern; do
@@ -344,10 +345,9 @@ if [ -n "$excluded_patterns" ]; then
               "$pattern" =~ \\[^.] ]]; then
             echo "::error::Unsupported S3 audit exclusion regex: $pattern; skipping S3 cleanup" >&2
             s3_cleanup_failed=true
-        elif [[ "" =~ $pattern ]]; then
-            :
         else
-            status=$?
+            status=0
+            matches_empty_string "$pattern" || status=$?
             if [ "$status" -eq 2 ]; then
                 echo "::error::Invalid S3 audit exclusion regex: $pattern; skipping S3 cleanup" >&2
                 s3_cleanup_failed=true

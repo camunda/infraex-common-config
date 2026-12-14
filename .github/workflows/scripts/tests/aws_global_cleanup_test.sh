@@ -82,8 +82,10 @@ skipped_s3_and_continued() {
 
 : > "$tmp/aws.log"
 out=$(AWS_LOG="$tmp/aws.log" TEST_TMP="$tmp" "$tmp/bin/aws" unknown command 2>&1); rc=$?
-[ "$rc" -ne 0 ] && [[ "$out" == *'unknown AWS call: unknown command'* ]]
-stub_check=$?
+stub_check=1
+if [ "$rc" -ne 0 ] && [[ "$out" == *'unknown AWS call: unknown command'* ]]; then
+    stub_check=0
+fi
 : > "$tmp/aws.log"
 check 'AWS stub rejects unknown calls' "$stub_check"
 
