@@ -317,37 +317,50 @@ echo "Deleting S3 Buckets"
 # Keep Terraform-managed buckets and the permanent buckets approved by the audit.
 S3_BUCKETS_URL="https://raw.githubusercontent.com/camunda/infraex-terraform/refs/heads/main/aws/s3-buckets.yml"
 AUDIT_CONFIG="$(dirname "${BASH_SOURCE[0]}")/../../config/permanent_resources_audit_cloud_nuke.yml"
+s3_cleanup_failed=false
 set +x # Do not log the GitHub token.
 if ! keeplist=$(curl -fsS -H "Authorization: token $GITHUB_TOKEN" "$S3_BUCKETS_URL" | yq -e '.buckets | select(tag == "!!map" and length > 0) | keys | .[]' -); then
     set -x
-    echo "::error::Failed to load the S3 bucket keeplist; aborting S3 cleanup" >&2
-    exit 1
+    echo "::error::Failed to load the S3 bucket keeplist; skipping S3 cleanup" >&2
+    s3_cleanup_failed=true
 fi
 set -x
-if [ -z "$keeplist" ]; then
-    echo "::error::The S3 bucket keeplist is empty; aborting S3 cleanup" >&2
-    exit 1
+if [ "$s3_cleanup_failed" = false ] && [ -z "$keeplist" ]; then
+    echo "::error::The S3 bucket keeplist is empty; skipping S3 cleanup" >&2
+    s3_cleanup_failed=true
 fi
-if ! excluded_patterns=$(yq -e '.global.S3.exclude.names_regex | select(tag == "!!seq" and length > 0 and ([.[] | select(tag != "!!str" or . == "")] | length == 0)) | .[]' "$AUDIT_CONFIG") || [ -z "$excluded_patterns" ]; then
-    echo "::error::Failed to load the S3 audit exclusions; aborting S3 cleanup" >&2
-    exit 1
+if ! excluded_patterns=$(yq -e '.global.S3.exclude.names_regex | select(tag == "!!seq" and length > 0 and ([.[] | select(tag != "!!str" or . == "" or contains("\n") or contains("\r"))] | length == 0)) | .[]' "$AUDIT_CONFIG") || [ -z "$excluded_patterns" ]; then
+    echo "::error::Failed to load the S3 audit exclusions; skipping S3 cleanup" >&2
+    s3_cleanup_failed=true
 fi
 
 # Validate every pattern before deleting anything, even when an earlier one matches.
-while IFS= read -r pattern; do
-    if [[ "" =~ $pattern ]]; then
-        :
-    else
-        status=$?
-        if [ "$status" -eq 2 ]; then
-            echo "::error::Invalid S3 audit exclusion regex: $pattern; aborting S3 cleanup" >&2
-            exit 1
+if [ -n "$excluded_patterns" ]; then
+    broad_pattern='^\^\(*\.[*+]\)*\$$'
+    while IFS= read -r pattern; do
+        if [[ "$pattern" != ^*'$' || "$pattern" =~ $broad_pattern ||
+              "$pattern" == *'(?'* || "$pattern" == *'*?'* || "$pattern" == *'+?'* ||
+              "$pattern" == *'??'* || "$pattern" == *'}?'* || "$pattern" == *'|'* ||
+              "$pattern" =~ \\[^.] ]]; then
+            echo "::error::Unsupported S3 audit exclusion regex: $pattern; skipping S3 cleanup" >&2
+            s3_cleanup_failed=true
+        elif [[ "" =~ $pattern ]]; then
+            :
+        else
+            status=$?
+            if [ "$status" -eq 2 ]; then
+                echo "::error::Invalid S3 audit exclusion regex: $pattern; skipping S3 cleanup" >&2
+                s3_cleanup_failed=true
+            fi
         fi
-    fi
-done <<< "$excluded_patterns"
+    done <<< "$excluded_patterns"
+fi
 
-echo "Deleting S3 Buckets"
-bucket_ids=$(paginate "aws s3api list-buckets" "Buckets[].Name")
+if [ "$s3_cleanup_failed" = false ]; then
+    bucket_ids=$(paginate "aws s3api list-buckets" "Buckets[].Name")
+else
+    bucket_ids=""
+fi
 
 if [ -n "$bucket_ids" ]; then
     read -r -a buckets <<< "$(echo "$bucket_ids" | tr '\n' ' ')"
@@ -453,4 +466,9 @@ if [ -n "$hosted_zones" ]; then
         echo "Deleting hosted zone: $zone_name"
         execute_or_simulate "aws route53 delete-hosted-zone --id $zone_id"
     done
+fi
+
+if [ "$s3_cleanup_failed" = true ]; then
+    echo "::error::S3 cleanup was skipped; other global cleanup sections completed" >&2
+    exit 1
 fi
