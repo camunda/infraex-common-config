@@ -47,7 +47,7 @@ FAIL=0
 run() {
     : > "$tmp/aws.log"
     rm -f "$tmp"/purged-*
-    PATH="$tmp/bin:$PATH" AWS_LOG="$tmp/aws.log" TEST_TMP="$tmp" MOCK_CURL_MODE="$1" GITHUB_TOKEN=test \
+    PATH="$tmp/bin:$PATH" AWS_LOG="$tmp/aws.log" TEST_TMP="$tmp" MOCK_CURL_MODE="$1" GITHUB_TOKEN=test DRY_RUN=false \
         bash "$tmp/repo/.github/workflows/scripts/aws_global_cleanup.sh" 2>&1
 }
 check() {
