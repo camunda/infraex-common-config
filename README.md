@@ -30,7 +30,10 @@ Only Docker Hub gives Renovate a release timestamp. An update from another regis
 release date and ticks its box there when it is at least 7 days old, or at once for a security fix.
 Renovate then opens the PR, and the PR goes through the usual checks. This includes base-image
 patches that a repository picks up daily, for example `quay.io/keycloak/keycloak` and
-`registry.camunda.cloud/vendor-ee/keycloak` in camunda/keycloak.
+`registry.camunda.cloud/vendor-ee/keycloak` in camunda/keycloak. Renovate asks for the approval of a
+whole branch, so each of these updates gets a branch of its own and does not hold back the other
+updates of `patch-grouped` or `minor-grouped`. A group that a repository defines after the preset
+must exclude these images for the same reason.
 
 ### Runtime patches
 
