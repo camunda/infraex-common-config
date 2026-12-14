@@ -427,6 +427,20 @@ The composite action `.github/actions/vault-secrets` reads KV secrets with the s
 
 The secrets are also in the JSON step output `secrets`. Set `export_env: false` to skip the environment export and read `fromJSON(steps.<id>.outputs.secrets).MY_ENV` instead.
 
+## Composite actions that replace third-party actions
+
+SMX repositories may use only `actions/*`, `github/*`, `camunda/*` and local actions. These composite actions replace the third-party actions they used. Each folder has a `README.md` with its inputs.
+
+| Action | Replaces |
+| --- | --- |
+| `azure-login` | `azure/login` (OIDC) |
+| `install-oc` | `redhat-actions/openshift-tools-installer` |
+| `lychee-link-check` | `lycheeverse/lychee-action` and `peter-evans/create-issue-from-file` |
+| `matrix-outputs-write` | `cloudposse/github-action-matrix-outputs-write` (read with `camunda/infra-global-github-actions/matrix-outputs-read`) |
+| `retry` | `nick-fields/retry` |
+| `slack-post-message` | `slackapi/slack-github-action` (`chat.postMessage`) |
+| `teleport-tbot` | `teleport-actions/setup` and `teleport-actions/auth-k8s` |
+
 ## Vault login for callers
 
 The Slack actions (`report-failure-on-slack`, `report-warning-on-slack`) and the workflows

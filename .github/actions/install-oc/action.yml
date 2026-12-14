@@ -1,0 +1,49 @@
+---
+name: Install the OpenShift CLI
+description: |
+    Installs `oc` from the OpenShift mirror (mirror.openshift.com) and checks the archive against the
+    `sha256sum.txt` of the same release directory. It replaces `redhat-actions/openshift-tools-installer`
+    for callers that cannot use third-party actions. A version `x.y` follows the stable channel of that
+    minor release, a version `x.y.z` is an exact release. Linux runners only.
+
+inputs:
+    version:
+        description: OpenShift client version, `x.y` (stable channel) or `x.y.z` (exact release).
+        required: true
+
+runs:
+    using: composite
+    steps:
+        - name: Install oc
+          shell: bash
+          env:
+              OC_VERSION: ${{ inputs.version }}
+          # the directory is created under RUNNER_TEMP by this step
+          run: |  # zizmor: ignore[github-env]
+              set -euo pipefail
+
+              if [[ ! "${OC_VERSION}" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+                echo "::error::Invalid 'version' input '${OC_VERSION}': expected x.y or x.y.z."
+                exit 1
+              fi
+              case "$(uname -m)" in
+                x86_64) archive="openshift-client-linux.tar.gz" ;;
+                aarch64) archive="openshift-client-linux-arm64.tar.gz" ;;
+                *) echo "::error::Unsupported architecture $(uname -m)."; exit 1 ;;
+              esac
+              if [[ "${OC_VERSION}" == *.*.* ]]; then
+                release_dir="${OC_VERSION}"
+              else
+                release_dir="stable-${OC_VERSION}"
+              fi
+              base_url="https://mirror.openshift.com/pub/openshift-v4/clients/ocp/${release_dir}"
+
+              work_dir="$(mktemp -d "${RUNNER_TEMP}/oc.XXXXXX")"
+              cd "${work_dir}"
+              curl --fail --silent --show-error --location --retry 3 --remote-name "${base_url}/${archive}"
+              curl --fail --silent --show-error --location --retry 3 --remote-name "${base_url}/sha256sum.txt"
+              grep " ${archive}\$" sha256sum.txt | sha256sum --check --strict
+              mkdir bin
+              tar -xzf "${archive}" -C bin oc
+              echo "${work_dir}/bin" >> "${GITHUB_PATH}"
+              ./bin/oc version --client
