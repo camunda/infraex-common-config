@@ -32,6 +32,12 @@ Renovate then opens the PR, and the PR goes through the usual checks. This inclu
 patches that a repository picks up daily, for example `quay.io/keycloak/keycloak` and
 `registry.camunda.cloud/vendor-ee/keycloak` in camunda/keycloak.
 
+### Harbor access
+
+Renovate reads `registry.camunda.cloud` with Infra's read-only Harbor robot, through the Mend
+organization secret `INFRA_CAMUNDA_PUBLIC_HARBOR_TOKEN`. A repository needs no Harbor host rule and no
+Mend repository secret of its own.
+
 ### Runtime patches
 
 Patch releases of Go, Node.js and Python take the vulnerability-alert path:

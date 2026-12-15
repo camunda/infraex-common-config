@@ -53,6 +53,14 @@
   lockFileMaintenance: {
     enabled: true,
   },
+  hostRules: [
+    {
+      matchHost: 'https://registry.camunda.cloud',
+      hostType: 'docker',
+      authType: 'Basic',
+      token: '{{ secrets.INFRA_CAMUNDA_PUBLIC_HARBOR_TOKEN }}',
+    },
+  ],
   packageRules: [
     {
       // Disable Helm updates from asdf manager to use custom datasource instead
