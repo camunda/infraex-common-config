@@ -18,8 +18,6 @@ on:
     pull_request:
         paths:
             - .github/workflows/permanent_resources_audit.yml
-            - .github/workflows/scripts/slack_post_message.sh
-            - .github/workflows/scripts/azure_oidc_login.sh
             - .github/config/permanent_resources_azure_allowlist.yml
             - .github/config/permanent_resources_audit_cloud_nuke.yml
 
@@ -437,9 +435,10 @@ jobs:
 
             - name: Post Audit Report to Slack
               if: steps.region-check.outputs.region_disabled != 'true' && steps.cloud-nuke-audit.outputs.UNALLOWLISTED_COUNT > 0
-              env:
-                  SLACK_BOT_TOKEN: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
-                  SLACK_PAYLOAD: |
+              uses: camunda/infraex-common-config/.github/actions/slack-post-message@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
+              with:
+                  token: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
+                  payload: |
                       {
                         "channel": "${{ steps.slack-channel.outputs.channel }}",
                         "unfurl_links": false,
@@ -499,13 +498,13 @@ jobs:
                           }
                         ]
                       }
-              run: ./.github/workflows/scripts/slack_post_message.sh
 
             - name: Post ELBv2 target group audit to Slack
               if: steps.region-check.outputs.region_disabled != 'true' && steps.tg-audit.outputs.TG_ALERT == 'true'
-              env:
-                  SLACK_BOT_TOKEN: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
-                  SLACK_PAYLOAD: |
+              uses: camunda/infraex-common-config/.github/actions/slack-post-message@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
+              with:
+                  token: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
+                  payload: |
                       {
                         "channel": "${{ steps.slack-channel.outputs.channel }}",
                         "unfurl_links": false,
@@ -565,7 +564,6 @@ jobs:
                           }
                         ]
                       }
-              run: ./.github/workflows/scripts/slack_post_message.sh
 
     aws-s3-global-audit:
         runs-on: ubuntu-latest
@@ -734,9 +732,10 @@ jobs:
 
             - name: Post Audit Report to Slack
               if: steps.s3-audit.outputs.UNALLOWLISTED_COUNT > 0
-              env:
-                  SLACK_BOT_TOKEN: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
-                  SLACK_PAYLOAD: |
+              uses: camunda/infraex-common-config/.github/actions/slack-post-message@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
+              with:
+                  token: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
+                  payload: |
                       {
                         "channel": "${{ steps.slack-channel.outputs.channel }}",
                         "unfurl_links": false,
@@ -796,7 +795,6 @@ jobs:
                           }
                         ]
                       }
-              run: ./.github/workflows/scripts/slack_post_message.sh
 
     azure-list-regions:
         runs-on: ubuntu-latest
@@ -824,11 +822,11 @@ jobs:
                       secret/data/products/infrastructure-experience/ci/common AZURE_SUBSCRIPTION_ID;
 
             - name: Azure Login with OIDC
-              env:
-                  AZURE_CLIENT_ID: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_CLIENT_ID }}
-                  AZURE_TENANT_ID: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_TENANT_ID }}
-                  AZURE_SUBSCRIPTION_ID: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_SUBSCRIPTION_ID }}
-              run: ./.github/workflows/scripts/azure_oidc_login.sh
+              uses: camunda/infraex-common-config/.github/actions/azure-login@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
+              with:
+                  client-id: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_CLIENT_ID }}
+                  tenant-id: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_TENANT_ID }}
+                  subscription-id: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_SUBSCRIPTION_ID }}
 
             - name: Get all Azure regions
               id: get-regions
@@ -871,11 +869,11 @@ jobs:
                       secret/data/products/infrastructure-experience/ci/common SLACK_BOT_TOKEN;
 
             - name: Azure Login with OIDC
-              env:
-                  AZURE_CLIENT_ID: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_CLIENT_ID }}
-                  AZURE_TENANT_ID: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_TENANT_ID }}
-                  AZURE_SUBSCRIPTION_ID: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_SUBSCRIPTION_ID }}
-              run: ./.github/workflows/scripts/azure_oidc_login.sh
+              uses: camunda/infraex-common-config/.github/actions/azure-login@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
+              with:
+                  client-id: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_CLIENT_ID }}
+                  tenant-id: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_TENANT_ID }}
+                  subscription-id: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_SUBSCRIPTION_ID }}
 
             - name: Check region accessibility
               id: region-check
@@ -1034,9 +1032,10 @@ jobs:
 
             - name: Post Azure Audit Report to Slack
               if: steps.region-check.outputs.region_disabled != 'true' && steps.azure-audit.outputs.UNALLOWLISTED_RG_COUNT > 0
-              env:
-                  SLACK_BOT_TOKEN: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
-                  SLACK_PAYLOAD: |
+              uses: camunda/infraex-common-config/.github/actions/slack-post-message@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
+              with:
+                  token: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
+                  payload: |
                       {
                         "channel": "${{ steps.slack-channel.outputs.channel }}",
                         "unfurl_links": false,
@@ -1096,7 +1095,6 @@ jobs:
                           }
                         ]
                       }
-              run: ./.github/workflows/scripts/slack_post_message.sh
 
     notify-on-failure:
         runs-on: ubuntu-latest

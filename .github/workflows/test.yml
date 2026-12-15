@@ -32,10 +32,6 @@ jobs:
               if: ${{ !cancelled() }}
               run: ./.github/workflows/scripts/tests/check_renovate_lookup_test.sh
 
-            - name: Run the Slack post script tests
-              if: ${{ !cancelled() }}
-              run: ./.github/workflows/scripts/tests/slack_post_message_test.sh
-
             - name: Run the tool installer tests
               if: ${{ !cancelled() }}
               run: bash tooling/test.sh

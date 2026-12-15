@@ -229,15 +229,11 @@ jobs:
 
             - name: Check the branch has not moved
               # `git apply` matches context, not position, so a patch built from an older tree
-              # can still apply cleanly to a newer one. And the commit step takes its parent from
-              # the remote branch as it stands at that moment while sending the working tree's
-              # file contents: if the branch was pushed to while the producing job was working,
-              # that would quietly overwrite the newer version of every file in the patch.
+              # can still apply cleanly to a newer one.
               #
-              # This narrows the window rather than closing it -- the commit call re-reads the
-              # ref seconds later and there is no compare-and-swap to hand -- but it turns the
-              # likely case into a loud failure, and the push that moved the branch has started
-              # its own run, which redoes the work.
+              # This is an early exit. The commit step uses `head-sha` as the parent, so the
+              # non-force ref update rejects a branch that moved after this check. The push that
+              # moved the branch has started its own run, which redoes the work.
               env:
                   GH_TOKEN: ${{ github.token }}
                   HEAD_SHA: ${{ inputs.head-sha }}
@@ -274,13 +270,14 @@ jobs:
                   GH_TOKEN: ${{ steps.generate-github-token.outputs.token }}
                   COMMIT_MESSAGE: ${{ inputs.commit-message }}
                   HEAD_REF: ${{ inputs.head-ref }}
+                  HEAD_SHA: ${{ inputs.head-sha }}
               run: |
                   set -euo pipefail
 
                   # Commit through the Git data API so GitHub signs it with the App identity.
-                  # The parent is the remote branch tip at this moment, as the previous commit
-                  # action did.
-                  parent=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${HEAD_REF}" --jq '.object.sha')
+                  # The parent is the SHA the patch was built from, so the non-force ref update
+                  # below fails if a newer push moved the branch in the meantime.
+                  parent="$HEAD_SHA"
                   base_tree=$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${parent}" --jq '.tree.sha')
 
                   entries="${RUNNER_TEMP}/tree-entries.jsonl"
