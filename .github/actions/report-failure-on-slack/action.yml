@@ -292,7 +292,7 @@ runs:
         - name: Import Secrets
           id: secrets
           if: ${{ steps.silence-check.outcome != 'success' }} # in case of success it means that a silence issue exists
-          uses: camunda/infraex-common-config/.github/actions/vault-secrets@0cbed0abd24f0b039d2fcb4979aa2addbf78ea07 # PR 689 head
+          uses: camunda/infraex-common-config/.github/actions/vault-secrets@57dc1eee8acd071810778cce65a22705ef10f9a5 # main
           with:
               url: ${{ inputs.vault_addr }}
               path: ${{ inputs.vault_jwt_path }}

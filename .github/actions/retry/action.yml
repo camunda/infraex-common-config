@@ -1,0 +1,33 @@
+---
+name: Retry a command
+description: |
+    Runs a bash command until it succeeds, with a timeout for each attempt and a wait between attempts.
+    It replaces `nick-fields/retry` for callers that cannot use third-party actions. The command runs
+    with the environment of the calling step. Pass values through `env:` and read them as shell
+    variables, so that the script holds no template expression.
+
+inputs:
+    command:
+        description: Bash script to run.
+        required: true
+    max-attempts:
+        description: Number of attempts.
+        default: '3'
+    timeout-minutes:
+        description: Time limit of one attempt, in minutes.
+        default: '10'
+    retry-wait-seconds:
+        description: Pause between two attempts, in seconds.
+        default: '10'
+
+runs:
+    using: composite
+    steps:
+        - name: Run with retries
+          shell: bash
+          env:
+              RETRY_COMMAND: ${{ inputs.command }}
+              RETRY_MAX_ATTEMPTS: ${{ inputs.max-attempts }}
+              RETRY_TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
+              RETRY_WAIT_SECONDS: ${{ inputs.retry-wait-seconds }}
+          run: ${{ github.action_path }}/retry.sh

@@ -29,10 +29,12 @@ all:
 # buckets once for the whole account (not per region) with these regexes. List
 # every approved bucket here, regardless of the region it lives in.
 #
-# Keep in sync with the canonical keeplist consumed by aws_global_cleanup.sh:
-# https://github.com/camunda/infraex-terraform/blob/main/aws/s3-buckets.yml
-# A bucket listed here but absent from that file is still deleted by the
-# weekly global cleanup, so the audit would keep reporting it as missing.
+# The weekly global cleanup also keeps buckets that match these patterns,
+# in addition to the buckets in infraex-terraform/aws/s3-buckets.yml.
+# S3 patterns must use syntax shared by Go and POSIX extended regex. Anchor
+# each pattern with ^ and $, and do not use wildcard-only patterns. Escape
+# only literal dots (\.). Do not use alternation, (? constructs, or lazy
+# quantifiers. Each pattern must fit on one line.
 global:
     S3:
         exclude:

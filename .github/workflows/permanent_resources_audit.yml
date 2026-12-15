@@ -125,7 +125,7 @@ jobs:
 
             - name: Import Secrets
               id: secrets
-              uses: camunda/infraex-common-config/.github/actions/vault-secrets@0cbed0abd24f0b039d2fcb4979aa2addbf78ea07 # PR 689 head
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@57dc1eee8acd071810778cce65a22705ef10f9a5 # main
               with:
                   url: ${{ secrets.VAULT_ADDR }}
                   path: ${{ secrets.VAULT_JWT_PATH }}
@@ -582,7 +582,7 @@ jobs:
 
             - name: Import Secrets
               id: secrets
-              uses: camunda/infraex-common-config/.github/actions/vault-secrets@0cbed0abd24f0b039d2fcb4979aa2addbf78ea07 # PR 689 head
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@57dc1eee8acd071810778cce65a22705ef10f9a5 # main
               with:
                   url: ${{ secrets.VAULT_ADDR }}
                   path: ${{ secrets.VAULT_JWT_PATH }}
@@ -811,7 +811,7 @@ jobs:
 
             - name: Import Secrets
               id: secrets
-              uses: camunda/infraex-common-config/.github/actions/vault-secrets@0cbed0abd24f0b039d2fcb4979aa2addbf78ea07 # PR 689 head
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@57dc1eee8acd071810778cce65a22705ef10f9a5 # main
               with:
                   url: ${{ secrets.VAULT_ADDR }}
                   path: ${{ secrets.VAULT_JWT_PATH }}
@@ -857,7 +857,7 @@ jobs:
 
             - name: Import Secrets
               id: secrets
-              uses: camunda/infraex-common-config/.github/actions/vault-secrets@0cbed0abd24f0b039d2fcb4979aa2addbf78ea07 # PR 689 head
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@57dc1eee8acd071810778cce65a22705ef10f9a5 # main
               with:
                   url: ${{ secrets.VAULT_ADDR }}
                   path: ${{ secrets.VAULT_JWT_PATH }}
