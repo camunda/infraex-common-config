@@ -1129,5 +1129,6 @@ jobs:
               with:
                   vault_addr: ${{ secrets.VAULT_ADDR }}
                   vault_jwt_path: ${{ secrets.VAULT_JWT_PATH }}
-                  vault_jwt_role: ${{ secrets.VAULT_JWT_ROLE }}
+                  vault_jwt_role: github-actions-smx-ci
+                  vault_secret_path: secret/data/products/smx/ci/slack
                   vault_jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
