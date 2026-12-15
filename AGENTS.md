@@ -34,7 +34,10 @@ No path needs a review from a specific team: the repository has no `CODEOWNERS` 
 
 ## GitHub Actions policy
 
-- `uses:` may reference only `actions/*`, `github/*`, `camunda/*` and local `./` actions. SMX does not accept other third-party actions. A composite action here replaces a third-party action with `run:` steps that use a pinned, checksum-verified, Renovate-tracked tool.
+- The SMX team accepts no third-party GitHub Action. In `uses:`, use only `actions/*`, `github/*`, `camunda/*` or a local `./` path. The `forbidden-uses` rule in `.github/zizmor.yml` enforces this in this repository.
+- To replace an Action, use in this order: a `camunda/*` composite action, an `actions/*` action, a plain `run:` step with `gh`, `git` or the tool CLI. Pin the tool version, verify its checksum and add a `# renovate:` annotation.
+- The composite actions here keep their inputs and outputs. They call no other composite action of this repository by a local path, because a caller resolves `./` in its own workspace.
+- The Slack, Azure login and Vault steps use the `slack-post-message`, `azure-login` and `vault-secrets` composite actions of this repository, pinned by the release tag SHA with a `# <tag>` comment. The composite actions call them by the same pinned reference, not by a local path.
 
 ## Commit rules
 
