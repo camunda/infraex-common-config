@@ -387,8 +387,9 @@ jobs:
             vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
 ```
 
-Callers outside InfraEx must set `vault-secret-path` (and the `vault-github-app-*-key` inputs if
-the key names differ) to their own GitHub App secret; the default is the InfraEx one.
+Callers outside SMX must set `vault-secret-path` (and the `vault-github-app-*-key` inputs if
+the key names differ) to their own GitHub App secret; the default is the SMX one,
+`secret/data/products/smx/ci/github-app-smx-misc`.
 
 Tune `max-patch-bytes`, `max-changed-lines` and `refuse-paths-regex` to the producing job:
 a formatter's output should stay small and human-readable, a generator rewriting a fixture
@@ -456,7 +457,12 @@ The Slack actions (`report-failure-on-slack`, `report-warning-on-slack`) and the
    The reusable workflows read the secret of that name first, then the organization or repository
    variable of the same name, so a caller that defines them as variables passes nothing. The Slack
    actions take them as inputs: pass `${{ secrets.VAULT_JWT_PATH || vars.VAULT_JWT_PATH }}`.
-4. Outside InfraEx, also set the secret path and key inputs to your own secret.
+4. Outside SMX, also set the secret path and key inputs to your own secret.
+
+When `vault-secret-path` is under `secret/data/products/smx/`, which the defaults are, the actions
+and workflows log in with the SMX role `github-actions-smx-ci` and ignore the caller's
+`VAULT_JWT_ROLE`. An SMX caller then needs only `VAULT_ADDR`, `VAULT_JWT_PATH` and
+`VAULT_JWT_AUDIENCE`.
 
 ## Release
 
@@ -502,9 +508,9 @@ jobs:
   pass the `VAULT_ADDR` and `VAULT_JWT_*` secrets to create the release with the SMX - Misc App,
   then add the App as a bypass actor of the ruleset. `contents: read` plus `id-token: write`
   (Vault OIDC login) is then enough.
-  Callers outside InfraEx must set `vault-secret-path` (and `vault-github-app-id-key` /
+  Callers outside SMX must set `vault-secret-path` (and `vault-github-app-id-key` /
   `vault-github-app-private-key-key` if the key names differ) to their own App secret; the default
-  is the InfraEx one.
+  is the SMX one, `secret/data/products/smx/ci/github-app-smx-misc`.
 
 ## Copilot code review
 
@@ -553,8 +559,9 @@ jobs:
 ```
 
 - Grant `id-token: write` to the calling job first: the Vault login of the failure notification fails without it. `VAULT_JWT_PATH`, `VAULT_JWT_ROLE` and `VAULT_JWT_AUDIENCE` may be organization variables instead of secrets.
-- Callers outside InfraEx must set `vault-secret-path` (and `vault-slack-token-key` if the key
-  differs) to their own team's Slack bot token secret. The default is the InfraEx one.
+- Callers outside SMX must set `vault-secret-path` (and `vault-slack-token-key` if the key
+  differs) to their own team's Slack bot token secret. The default is the SMX one,
+  `secret/data/products/smx/ci/slack`.
 - `pull_request_target` keeps fork pull requests covered, because a `pull_request` run from a
   fork gets a read-only token. The workflow checks out nothing, so no pull request code runs
   next to the write token. The caller ignores the zizmor audit `dangerous-triggers` inline, because
