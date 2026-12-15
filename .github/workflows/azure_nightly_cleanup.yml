@@ -132,7 +132,7 @@ jobs:
             - name: Import Secrets
               if: ${{ env.should_run == 'true' }}
               id: secrets
-              uses: camunda/infraex-common-config/.github/actions/vault-secrets@57dc1eee8acd071810778cce65a22705ef10f9a5 # main
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
               with:
                   url: ${{ secrets.VAULT_ADDR }}
                   path: ${{ secrets.VAULT_JWT_PATH }}
