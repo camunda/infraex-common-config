@@ -649,5 +649,5 @@ jobs:
             # while the caller supplies VAULT_ADDR. They have to be mapped.
             vault-addr: ${{ secrets.VAULT_ADDR }}
             vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
-            vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
+            vault-jwt-role: ${{ startsWith(inputs.vault-secret-path, 'secret/data/products/smx/') && 'github-actions-smx-ci' || secrets.VAULT_JWT_ROLE }}
             vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
