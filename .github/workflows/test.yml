@@ -44,6 +44,10 @@ jobs:
               if: ${{ !cancelled() }}
               run: bash .github/actions/matrix-outputs-write/test.sh
 
+            - name: Run the lychee-link-check tests
+              if: ${{ !cancelled() }}
+              run: bash .github/actions/lychee-link-check/test.sh
+
             - name: Run the vault-secrets tests
               if: ${{ !cancelled() }}
               run: bash .github/actions/vault-secrets/test.sh
