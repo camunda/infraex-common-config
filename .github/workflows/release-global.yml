@@ -22,7 +22,7 @@ on:
             vault-secret-path:
                 description: Vault path holding the GitHub App id and private key, used only with `app-token`. Callers outside InfraEx must use their own
                     App.
-                default: secret/data/products/infrastructure-experience/ci/common
+                default: secret/data/products/smx/ci/github-app-smx-misc
                 type: string
             vault-github-app-id-key:
                 description: Key of the GitHub App id in the Vault secret.
@@ -73,7 +73,8 @@ jobs:
                   github-app-private-key-vault-path: ${{ inputs.vault-secret-path }}
                   vault-auth-method: jwt
                   vault-auth-jwt-path: ${{ secrets.VAULT_JWT_PATH || vars.VAULT_JWT_PATH }}
-                  vault-auth-jwt-role: ${{ secrets.VAULT_JWT_ROLE || vars.VAULT_JWT_ROLE }}
+                  vault-auth-jwt-role: ${{ startsWith(inputs.vault-secret-path, 'secret/data/products/smx/') && 'github-actions-smx-ci' || secrets.VAULT_JWT_ROLE
+                      || vars.VAULT_JWT_ROLE }}
                   vault-auth-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE || vars.VAULT_JWT_AUDIENCE }}
                   vault-url: ${{ secrets.VAULT_ADDR }}
                   owner: camunda

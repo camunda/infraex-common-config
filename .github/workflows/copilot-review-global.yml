@@ -22,7 +22,7 @@ on:
                 description: >-
                     Vault path holding the Slack bot token for the failure notification. Callers
                     outside InfraEx must use their own team's secret.
-                default: secret/data/products/infrastructure-experience/ci/common
+                default: secret/data/products/smx/ci/slack
                 type: string
             vault-slack-token-key:
                 description: Key of the Slack bot token in the Vault secret.

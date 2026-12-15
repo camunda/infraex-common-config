@@ -41,7 +41,7 @@ on:
                 description: >-
                     Vault path holding the GitHub App id and private key used by the auto-fix job.
                     Callers outside InfraEx must use their own App.
-                default: secret/data/products/infrastructure-experience/ci/common
+                default: secret/data/products/smx/ci/github-app-smx-misc
                 type: string
             vault-github-app-id-key:
                 description: Key of the GitHub App id in the Vault secret.

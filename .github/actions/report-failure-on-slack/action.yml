@@ -25,7 +25,7 @@ inputs:
             The Vault path holding the Slack bot token. Callers outside InfraEx must point it
             at their own team's secret, never at the InfraEx one.
         required: false
-        default: secret/data/products/infrastructure-experience/ci/common
+        default: secret/data/products/smx/ci/slack
     vault_slack_token_key:
         description: The key of the Slack bot token in the Vault secret.
         required: false
@@ -297,7 +297,7 @@ runs:
               url: ${{ inputs.vault_addr }}
               method: jwt
               path: ${{ inputs.vault_jwt_path }}
-              role: ${{ inputs.vault_jwt_role }}
+              role: ${{ startsWith(inputs.vault_secret_path, 'secret/data/products/smx/') && 'github-actions-smx-ci' || inputs.vault_jwt_role }}
               jwtGithubAudience: ${{ inputs.vault_jwt_audience }}
               exportEnv: false
               secrets: |

@@ -87,7 +87,7 @@ on:
                 type: string
             vault-secret-path:
                 description: Vault path holding the GitHub App id and private key. Callers outside InfraEx must use their own App.
-                default: secret/data/products/infrastructure-experience/ci/common
+                default: secret/data/products/smx/ci/github-app-smx-misc
                 type: string
             vault-github-app-id-key:
                 description: Key of the GitHub App id in the Vault secret.
@@ -268,7 +268,8 @@ jobs:
                   repositories: ${{ inputs.token-repositories || github.event.repository.name }}
                   vault-auth-method: jwt
                   vault-auth-jwt-path: ${{ secrets.vault-jwt-path || vars.VAULT_JWT_PATH }}
-                  vault-auth-jwt-role: ${{ secrets.vault-jwt-role || vars.VAULT_JWT_ROLE }}
+                  vault-auth-jwt-role: ${{ startsWith(inputs.vault-secret-path, 'secret/data/products/smx/') && 'github-actions-smx-ci' || secrets.vault-jwt-role
+                      || vars.VAULT_JWT_ROLE }}
                   vault-auth-jwt-audience: ${{ secrets.vault-jwt-audience || vars.VAULT_JWT_AUDIENCE }}
                   vault-url: ${{ secrets.vault-addr }}
 
