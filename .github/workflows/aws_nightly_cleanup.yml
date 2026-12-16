@@ -94,12 +94,8 @@ jobs:
               run: bash .github/workflows/scripts/tests/aws_global_cleanup_test.sh
 
             - name: Configure AWS CLI
-              uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@ad823cf70a53b38c9ab55d3abaf58fa81c6dab35 # main
+              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@aecac59fee651e895540dfa51191812d73d7cdf0 # main
               with:
-                  vault-addr: ${{ secrets.VAULT_ADDR }}
-                  vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
-                  vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
-                  vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: us-east-1
 
@@ -210,12 +206,8 @@ jobs:
 
             - name: Configure AWS CLI
               if: ${{ env.should_run == 'true' }}
-              uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@ad823cf70a53b38c9ab55d3abaf58fa81c6dab35 # main
+              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@aecac59fee651e895540dfa51191812d73d7cdf0 # main
               with:
-                  vault-addr: ${{ secrets.VAULT_ADDR }}
-                  vault-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
-                  vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
-                  vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: ${{ matrix.config.region }}
 
