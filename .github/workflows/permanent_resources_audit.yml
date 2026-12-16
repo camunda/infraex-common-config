@@ -127,11 +127,11 @@ jobs:
               with:
                   url: ${{ secrets.VAULT_ADDR }}
                   path: ${{ secrets.VAULT_JWT_PATH }}
-                  role: ${{ secrets.VAULT_JWT_ROLE }}
+                  role: github-actions-smx-ci
                   jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
                   export_env: false
                   secrets: |
-                      secret/data/products/infrastructure-experience/ci/common SLACK_BOT_TOKEN;
+                      secret/data/products/smx/ci/slack SLACK_BOT_TOKEN;
 
             - name: Configure AWS CLI
               uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@ad823cf70a53b38c9ab55d3abaf58fa81c6dab35 # main
@@ -584,11 +584,11 @@ jobs:
               with:
                   url: ${{ secrets.VAULT_ADDR }}
                   path: ${{ secrets.VAULT_JWT_PATH }}
-                  role: ${{ secrets.VAULT_JWT_ROLE }}
+                  role: github-actions-smx-ci
                   jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
                   export_env: false
                   secrets: |
-                      secret/data/products/infrastructure-experience/ci/common SLACK_BOT_TOKEN;
+                      secret/data/products/smx/ci/slack SLACK_BOT_TOKEN;
 
             - name: Configure AWS CLI
               uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@ad823cf70a53b38c9ab55d3abaf58fa81c6dab35 # main
@@ -813,13 +813,13 @@ jobs:
               with:
                   url: ${{ secrets.VAULT_ADDR }}
                   path: ${{ secrets.VAULT_JWT_PATH }}
-                  role: ${{ secrets.VAULT_JWT_ROLE }}
+                  role: github-actions-smx-ci
                   jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
                   export_env: true
                   secrets: |
-                      secret/data/products/infrastructure-experience/ci/common AZURE_CLIENT_ID;
-                      secret/data/products/infrastructure-experience/ci/common AZURE_TENANT_ID;
-                      secret/data/products/infrastructure-experience/ci/common AZURE_SUBSCRIPTION_ID;
+                      secret/data/products/smx/ci/azure AZURE_CLIENT_ID;
+                      secret/data/products/smx/ci/azure AZURE_TENANT_ID;
+                      secret/data/products/smx/ci/azure AZURE_SUBSCRIPTION_ID;
 
             - name: Azure Login with OIDC
               uses: camunda/infraex-common-config/.github/actions/azure-login@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
@@ -859,14 +859,14 @@ jobs:
               with:
                   url: ${{ secrets.VAULT_ADDR }}
                   path: ${{ secrets.VAULT_JWT_PATH }}
-                  role: ${{ secrets.VAULT_JWT_ROLE }}
+                  role: github-actions-smx-ci
                   jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
                   export_env: true
                   secrets: |
-                      secret/data/products/infrastructure-experience/ci/common AZURE_CLIENT_ID;
-                      secret/data/products/infrastructure-experience/ci/common AZURE_TENANT_ID;
-                      secret/data/products/infrastructure-experience/ci/common AZURE_SUBSCRIPTION_ID;
-                      secret/data/products/infrastructure-experience/ci/common SLACK_BOT_TOKEN;
+                      secret/data/products/smx/ci/azure AZURE_CLIENT_ID;
+                      secret/data/products/smx/ci/azure AZURE_TENANT_ID;
+                      secret/data/products/smx/ci/azure AZURE_SUBSCRIPTION_ID;
+                      secret/data/products/smx/ci/slack SLACK_BOT_TOKEN;
 
             - name: Azure Login with OIDC
               uses: camunda/infraex-common-config/.github/actions/azure-login@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
@@ -1121,5 +1121,6 @@ jobs:
               with:
                   vault_addr: ${{ secrets.VAULT_ADDR }}
                   vault_jwt_path: ${{ secrets.VAULT_JWT_PATH }}
-                  vault_jwt_role: ${{ secrets.VAULT_JWT_ROLE }}
+                  vault_jwt_role: github-actions-smx-ci
+                  vault_secret_path: secret/data/products/smx/ci/slack
                   vault_jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}

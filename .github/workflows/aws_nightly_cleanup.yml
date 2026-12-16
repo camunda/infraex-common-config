@@ -208,19 +208,6 @@ jobs:
                   echo "CLOUD_NUKE_EXTRA_ARGS=--dry-run" | tee -a "$GITHUB_ENV"
                   echo "should_run=true" | tee -a "$GITHUB_ENV"
 
-            - name: Import Secrets
-              id: secrets
-              if: ${{ env.should_run == 'true' }}
-              uses: camunda/infraex-common-config/.github/actions/vault-secrets@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
-              with:
-                  url: ${{ secrets.VAULT_ADDR }}
-                  path: ${{ secrets.VAULT_JWT_PATH }}
-                  role: ${{ secrets.VAULT_JWT_ROLE }}
-                  jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
-                  export_env: false
-                  secrets: |
-                      secret/data/products/infrastructure-experience/ci/common AWS_ACCESS_KEY;
-                      secret/data/products/infrastructure-experience/ci/common AWS_SECRET_KEY;
             - name: Configure AWS CLI
               if: ${{ env.should_run == 'true' }}
               uses: camunda/camunda-deployment-references/./.github/actions/aws-configure-cli@ad823cf70a53b38c9ab55d3abaf58fa81c6dab35 # main
@@ -270,12 +257,12 @@ jobs:
               uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@4014913f026fe5eacf5d8b7a6d574922dbd2778b # main
               with:
                   github-app-id-vault-key: GITHUB_APP_ID
-                  github-app-id-vault-path: secret/data/products/infrastructure-experience/ci/common
+                  github-app-id-vault-path: secret/data/products/smx/ci/github-app-smx-misc
                   github-app-private-key-vault-key: GITHUB_APP_PRIVATE_KEY
-                  github-app-private-key-vault-path: secret/data/products/infrastructure-experience/ci/common
+                  github-app-private-key-vault-path: secret/data/products/smx/ci/github-app-smx-misc
                   vault-auth-method: jwt
                   vault-auth-jwt-path: ${{ secrets.VAULT_JWT_PATH }}
-                  vault-auth-jwt-role: ${{ secrets.VAULT_JWT_ROLE }}
+                  vault-auth-jwt-role: github-actions-smx-ci
                   vault-auth-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
                   vault-url: ${{ secrets.VAULT_ADDR }}
                   owner: camunda
@@ -390,5 +377,6 @@ jobs:
               with:
                   vault_addr: ${{ secrets.VAULT_ADDR }}
                   vault_jwt_path: ${{ secrets.VAULT_JWT_PATH }}
-                  vault_jwt_role: ${{ secrets.VAULT_JWT_ROLE }}
+                  vault_jwt_role: github-actions-smx-ci
+                  vault_secret_path: secret/data/products/smx/ci/slack
                   vault_jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}

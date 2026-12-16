@@ -13,6 +13,7 @@ SKIP_ROLES=(
   "OrganizationAccountAccessRole*"
   "aws-ec2-spot-fleet-tagging-role*"
   "ref-arch-*"
+  "smx-github-actions-*"
   "Wiz*"
   # Managed by IT through CloudFormation StackSets: never delete
   "stacksets-exec-*"
@@ -400,6 +401,10 @@ if [ -n "$identity_providers" ]; then
     do
         if [[ "$provider" == *DO_NOT_DELETE* ]]; then
             echo "Skipping provider: $provider (marked as DO_NOT_DELETE)"
+            continue
+        fi
+        if [[ "$provider" == *:oidc-provider/token.actions.githubusercontent.com ]]; then
+            echo "Skipping provider: $provider (GitHub Actions)"
             continue
         fi
 
