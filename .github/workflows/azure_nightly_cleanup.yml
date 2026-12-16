@@ -136,13 +136,13 @@ jobs:
               with:
                   url: ${{ secrets.VAULT_ADDR }}
                   path: ${{ secrets.VAULT_JWT_PATH }}
-                  role: ${{ secrets.VAULT_JWT_ROLE }}
+                  role: github-actions-smx-ci
                   jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
                   export_env: true
                   secrets: |
-                      secret/data/products/infrastructure-experience/ci/common AZURE_CLIENT_ID;
-                      secret/data/products/infrastructure-experience/ci/common AZURE_TENANT_ID;
-                      secret/data/products/infrastructure-experience/ci/common AZURE_SUBSCRIPTION_ID;
+                      secret/data/products/smx/ci/azure AZURE_CLIENT_ID;
+                      secret/data/products/smx/ci/azure AZURE_TENANT_ID;
+                      secret/data/products/smx/ci/azure AZURE_SUBSCRIPTION_ID;
 
             - name: Azure Login with OIDC
               if: ${{ env.should_run == 'true' }}
@@ -181,5 +181,6 @@ jobs:
               with:
                   vault_addr: ${{ secrets.VAULT_ADDR }}
                   vault_jwt_path: ${{ secrets.VAULT_JWT_PATH }}
-                  vault_jwt_role: ${{ secrets.VAULT_JWT_ROLE }}
+                  vault_jwt_role: github-actions-smx-ci
+                  vault_secret_path: secret/data/products/smx/ci/slack
                   vault_jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
