@@ -413,7 +413,7 @@ jobs:
             # Renovate 44 declares `node: ^24.11.0 || ^26.13.0` and means it: it calls `RegExp.escape`,
             # which older runtimes do not have, and fails on import rather than at a version
             # check. Pinned rather than left to the runner image, whose default node moves.
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version: 26
 
@@ -473,7 +473,7 @@ jobs:
         permissions:
             contents: read
         steps:
-            - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+            - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
               with:
                   fail-on-severity: high
                   fail-on-scopes: runtime, development, unknown
@@ -605,14 +605,25 @@ jobs:
                   echo "files=${files}" >> "$GITHUB_OUTPUT"
                   printf 'rules: {}\n' > "${RUNNER_TEMP}/zizmor.yml"
 
-            - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+            - name: Install zizmor
               if: steps.inputs.outputs.files != ''
-              with:
-                  inputs: ${{ steps.inputs.outputs.files }}
-                  min-severity: high
-                  config: ${{ runner.temp }}/zizmor.yml
-                  advanced-security: false
-                  annotations: false
+              run: |
+                  set -euo pipefail
+                  python3 -m venv "${RUNNER_TEMP}/zizmor-venv"
+                  # renovate: datasource=pypi depName=zizmor
+                  ZIZMOR_VERSION="1.33.1"
+                  "${RUNNER_TEMP}/zizmor-venv/bin/pip" install --quiet "zizmor==${ZIZMOR_VERSION}"
+
+            - name: Run zizmor with the online audits
+              if: steps.inputs.outputs.files != ''
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  ZIZMOR_FILES: ${{ steps.inputs.outputs.files }}
+              run: |
+                  set -euo pipefail
+                  # shellcheck disable=SC2086 # the file list is space-separated on purpose
+                  "${RUNNER_TEMP}/zizmor-venv/bin/zizmor" --no-progress --min-severity high \
+                    --config "${RUNNER_TEMP}/zizmor.yml" --format plain $ZIZMOR_FILES
 
     autofix-apply:
         name: Commit pre-commit fixes
@@ -628,7 +639,7 @@ jobs:
         permissions:
             contents: read
             id-token: write # Vault OIDC/JWT auth
-        uses: camunda/infraex-common-config/.github/workflows/commit-patch-global.yml@7a2e0be760ad1d12263a7dea6fd84382c1446a64 # 3.0.16
+        uses: camunda/infraex-common-config/.github/workflows/commit-patch-global.yml@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
         with:
             artifact-name: ${{ needs.lint.outputs.artifact_name }}
             patch-file-name: autofix.patch

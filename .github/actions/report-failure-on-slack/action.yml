@@ -292,24 +292,22 @@ runs:
         - name: Import Secrets
           id: secrets
           if: ${{ steps.silence-check.outcome != 'success' }} # in case of success it means that a silence issue exists
-          uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4
+          uses: camunda/infraex-common-config/.github/actions/vault-secrets@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
           with:
               url: ${{ inputs.vault_addr }}
-              method: jwt
               path: ${{ inputs.vault_jwt_path }}
               role: ${{ inputs.vault_jwt_role }}
-              jwtGithubAudience: ${{ inputs.vault_jwt_audience }}
-              exportEnv: false
+              jwt_audience: ${{ inputs.vault_jwt_audience }}
+              export_env: false
               secrets: |
                   ${{ inputs.vault_secret_path }} ${{ inputs.vault_slack_token_key }} | SLACK_BOT_TOKEN;
 
         - name: Notify in Slack in case of failure
           id: slack-notification
           if: ${{ steps.silence-check.outcome != 'success' }} # in case of success it means that a silence issue exists
-          uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
+          uses: camunda/infraex-common-config/.github/actions/slack-post-message@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
           with:
-              method: chat.postMessage
-              token: ${{ steps.secrets.outputs.SLACK_BOT_TOKEN }}
+              token: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
               payload: |
                   {
                     "channel": ${{ toJSON(inputs.slack_channel_id) }},
@@ -326,5 +324,3 @@ runs:
                       }
                     ]
                   }
-          env:
-              WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

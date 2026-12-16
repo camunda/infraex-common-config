@@ -15,6 +15,14 @@
 # =============================================================================
 
 rules:
+    # The SMX team accepts no third-party GitHub Action. Replace one with a camunda/*
+    # composite action, an actions/* action, or a plain `run:` step.
+    forbidden-uses:
+        config:
+            allow:
+                - actions/*
+                - github/*
+                - camunda/*
     unpinned-uses:
         config:
             # `policies` maps action-owner globs to a pinning level.
