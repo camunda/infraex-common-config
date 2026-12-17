@@ -1,131 +1,45 @@
-# Triage failed CI jobs with OpenSRE
+# OpenSRE CI triage
 
-## Description
+The reusable workflow `.github/workflows/opensre-triage-global.yml` collects failed
+job logs, sends excerpts to OpenRouter for diagnosis, and posts unverified
+AI-generated suggestions to Slack. It no longer provides a composite action.
 
-Sends failed job log excerpts to OpenRouter and posts unverified AI suggestions to Slack.
-Logs can contain sensitive data even in public repositories; review the data-sharing policy
-before enabling this action. Private repositories require `allow-private: true`.
+## Security boundary
 
-The calling job needs `actions: read`, `contents: read` and `id-token: write`. Vault must
-grant the role access to the OpenRouter and Slack secrets. The Slack bot needs `chat:write`
-and channel access. Thread replies also need the appropriate history scope, such as
-`channels:history` for public channels; without it the action posts a new message.
+| Job | GitHub permissions | Credentials and work |
+| --- | --- | --- |
+| `collect` | `actions: read` | Reads runs and job logs, restores the signature cache, and uploads selected contexts. |
+| `secrets` | `id-token: write` | Uses Vault OIDC to wrap only the OpenRouter key. |
+| `investigate` | `{}` | Consumes the single-use wrapping token, then runs OpenSRE with the OpenRouter key. |
+| `post` | `actions: read`, `id-token: write` | Reads the artifacts, gets the Slack token from Vault, posts results, and saves the cache. |
 
-Successfully posted signatures remain in the Actions cache for seven days. Cache eviction,
-branch boundaries or concurrent independent callers can cause duplicates. The reusable
-workflow serializes its own runs. This action installs a checksum-pinned Linux x86-64 `uv` wheel.
+OpenSRE runs in a separate job with no Slack token, Vault login, OIDC token, or
+GitHub token permissions. The wrapping token is consumed before diagnosis.
+The minimal subprocess environment is defense in depth, not an OS sandbox.
+GitHub also provides an Actions runtime token for same-run artifacts.
+Re-run all jobs after a failure; the wrapping token is single-use.
 
+Log excerpts and metadata are uploaded as an artifact for one day. People with
+repository access may be able to download them. Excerpts leave GitHub for
+OpenRouter, and the diagnosis can quote evidence in Slack. Logs can contain
+sensitive data even in public repositories; review the data-sharing policy
+before use. Private repositories require `allow-private: true`.
 
-## Inputs
+The Vault role must read the configured OpenRouter and Slack paths. The Slack
+bot needs `chat:write` and channel access. Thread replies also need the relevant
+history scope, such as `channels:history` for public channels. Without that
+scope, the workflow posts a new message.
 
-| name | description | required | default |
-| --- | --- | --- | --- |
-| `lookback-minutes` | <p>Lookback window for completed failed runs, in minutes.</p> | `false` | `60` |
-| `max-investigations` | <p>Maximum OpenSRE calls per run.</p> | `false` | `5` |
-| `allow-private` | <p>Allow private repository logs to be sent to a third-party LLM.</p> | `false` | `false` |
-| `opensre-ref` | <p>Full commit SHA of OpenSRE.</p> | `false` | `4e5d61fc52ddbd639f314a313142c7fe65415ab9` |
-| `openrouter-base-url` | <p>OpenAI-compatible OpenRouter endpoint.</p> | `false` | `https://us.openrouter.ai/api/v1` |
-| `model` | <p>OpenRouter model for diagnosis.</p> | `false` | `z-ai/glm-5.3` |
-| `toolcall-model` | <p>OpenRouter model for tool calls.</p> | `false` | `deepseek/deepseek-v4.1-flash` |
-| `slack-channel-id` | <p>Slack channel containing failure alerts.</p> | `false` | `C076N4G1162` |
-| `vault-secret-path` | <p>Vault path containing <code>OPENROUTER_API_KEY</code>.</p> | `false` | `secret/data/products/smx/ci/opensre` |
-| `vault-slack-secret-path` | <p>Vault path containing <code>SLACK_BOT_TOKEN</code>.</p> | `false` | `secret/data/products/smx/ci/slack` |
-| `vault-url` | <p>Vault server URL.</p> | `false` | `https://vault.int.camunda.com` |
-| `vault-jwt-path` | <p>Vault JWT authentication path.</p> | `false` | `github-actions-camunda` |
-| `vault-jwt-role` | <p>Vault JWT role.</p> | `false` | `github-actions-smx-ci` |
-| `vault-jwt-audience` | <p>Vault JWT audience.</p> | `false` | `camunda-vault` |
+## Inputs and limits
 
+The reusable workflow accepts `lookback-minutes` (default `60`),
+`max-investigations` (`5`), `allow-private` (`false`), `opensre-ref`,
+`openrouter-base-url`, `model`, `toolcall-model`, `slack-channel-id`,
+`vault-secret-path`, and `vault-slack-secret-path`. See the workflow for their
+defaults and optional Vault connection secrets. The caller needs `actions: read`
+and `id-token: write`.
 
-## Runs
-
-This action is a `composite` action.
-
-## Usage
-
-```yaml
-- uses: camunda/infraex-common-config/.github/actions/opensre-triage@main
-  with:
-    lookback-minutes:
-    # Lookback window for completed failed runs, in minutes.
-    #
-    # Required: false
-    # Default: 60
-
-    max-investigations:
-    # Maximum OpenSRE calls per run.
-    #
-    # Required: false
-    # Default: 5
-
-    allow-private:
-    # Allow private repository logs to be sent to a third-party LLM.
-    #
-    # Required: false
-    # Default: false
-
-    opensre-ref:
-    # Full commit SHA of OpenSRE.
-    #
-    # Required: false
-    # Default: 4e5d61fc52ddbd639f314a313142c7fe65415ab9
-
-    openrouter-base-url:
-    # OpenAI-compatible OpenRouter endpoint.
-    #
-    # Required: false
-    # Default: https://us.openrouter.ai/api/v1
-
-    model:
-    # OpenRouter model for diagnosis.
-    #
-    # Required: false
-    # Default: z-ai/glm-5.3
-
-    toolcall-model:
-    # OpenRouter model for tool calls.
-    #
-    # Required: false
-    # Default: deepseek/deepseek-v4.1-flash
-
-    slack-channel-id:
-    # Slack channel containing failure alerts.
-    #
-    # Required: false
-    # Default: C076N4G1162
-
-    vault-secret-path:
-    # Vault path containing `OPENROUTER_API_KEY`.
-    #
-    # Required: false
-    # Default: secret/data/products/smx/ci/opensre
-
-    vault-slack-secret-path:
-    # Vault path containing `SLACK_BOT_TOKEN`.
-    #
-    # Required: false
-    # Default: secret/data/products/smx/ci/slack
-
-    vault-url:
-    # Vault server URL.
-    #
-    # Required: false
-    # Default: https://vault.int.camunda.com
-
-    vault-jwt-path:
-    # Vault JWT authentication path.
-    #
-    # Required: false
-    # Default: github-actions-camunda
-
-    vault-jwt-role:
-    # Vault JWT role.
-    #
-    # Required: false
-    # Default: github-actions-smx-ci
-
-    vault-jwt-audience:
-    # Vault JWT audience.
-    #
-    # Required: false
-    # Default: camunda-vault
-```
+The run search uses the creation time and reads at most ten pages. Runs created
+before the lookback window are not included, even if they fail within it. A
+page limit emits a warning. Posted signatures remain in the Actions cache for
+seven days; eviction or separate concurrent callers can cause duplicates.

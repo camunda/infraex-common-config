@@ -112,26 +112,44 @@ class StateTests(unittest.TestCase):
 
 
 class ApiTests(unittest.TestCase):
-    def test_github_pagination_without_created_filter(self):
-        pages = [
-            {"workflow_runs": [{"id": i} for i in range(100)]},
-            {"workflow_runs": [{"id": 100}]},
-        ]
-        with mock.patch.object(
-            triage, "request", side_effect=[json.dumps(p).encode() for p in pages]
-        ) as request:
+    def test_workflow_page_cap_warns_and_jobs_remain_unlimited(self):
+        page = json.dumps({"workflow_runs": [{"id": i} for i in range(100)]}).encode()
+        error = io.StringIO()
+        with (
+            mock.patch.object(triage, "request", return_value=page) as request,
+            redirect_stderr(error),
+        ):
             result = list(
                 triage.github_pages(
                     "https://api.example",
                     "secret",
-                    "/repos/o/r/actions/runs",
+                    "/runs?status=completed",
                     "workflow_runs",
+                    max_pages=10,
                 )
             )
-        self.assertEqual(len(result), 101)
-        self.assertIn("page=2", request.call_args_list[1].args[0])
-        self.assertNotIn("created=", request.call_args_list[0].args[0])
-        self.assertNotIn("status=", request.call_args_list[0].args[0])
+        self.assertEqual(len(result), 1000)
+        self.assertEqual(request.call_count, 10)
+        self.assertIn("WARNING", error.getvalue())
+        self.assertIn("page=10", request.call_args.args[0])
+        pages = [
+            json.dumps({"jobs": [{"id": i} for i in range(100)]}).encode()
+        ] * 10 + [b'{"jobs":[{"id":101}]}']
+        with mock.patch.object(triage, "request", side_effect=pages) as request:
+            self.assertEqual(
+                len(
+                    list(
+                        triage.github_pages(
+                            "https://api.example",
+                            "secret",
+                            "/jobs?filter=latest",
+                            "jobs",
+                        )
+                    )
+                ),
+                1001,
+            )
+        self.assertEqual(request.call_count, 11)
 
     def test_redirect_strips_cross_origin_authorization(self):
         handler = triage.SafeRedirect()
@@ -391,336 +409,398 @@ class InvestigationTests(unittest.TestCase):
                     triage.investigate("x", env, {}, {}, "")
 
 
-class MainTests(unittest.TestCase):
+class StageTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
         self.env = {
             "GITHUB_REPOSITORY": "o/r",
-            "GITHUB_TOKEN": "gh",
-            "SLACK_BOT_TOKEN": "slack",
-            "SLACK_CHANNEL_ID": "channel",
-            "STATE_PATH": str(Path(self.temp.name) / "state.json"),
-            "GITHUB_STEP_SUMMARY": str(Path(self.temp.name) / "summary.md"),
+            "GITHUB_TOKEN": "github-secret",
+            "STATE_PATH": str(root / "state.json"),
+            "BUNDLE_DIR": str(root / "bundle"),
+            "RESULT_DIR": str(root / "results"),
+            "GITHUB_OUTPUT": str(root / "output"),
+            "GITHUB_STEP_SUMMARY": str(root / "summary"),
             "LOOKBACK_MINUTES": "60",
             "MAX_INVESTIGATIONS": "2",
+            "SLACK_BOT_TOKEN": "slack-secret",
+            "SLACK_CHANNEL_ID": "trusted-channel",
+            "OPENROUTER_API_KEY": "router-secret",
+            "OPENROUTER_BASE_URL": "https://router",
+            "MODEL": "model",
+            "TOOLCALL_MODEL": "tool",
+            "OPENSRE_DIR": str(root),
+            "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "oidc-secret",
         }
-
-    def test_private_repo_requires_opt_in_and_does_not_fetch_runs(self):
-        with (
-            mock.patch.object(triage, "request", return_value=b'{"private":true}'),
-            mock.patch.object(triage, "github_pages") as pages,
-            redirect_stderr(io.StringIO()),
-            redirect_stdout(io.StringIO()),
-        ):
-            self.assertEqual(triage.main(self.env), 1)
-            pages.assert_not_called()
-        self.assertIn("Failed: 1", Path(self.env["GITHUB_STEP_SUMMARY"]).read_text())
-
-    def test_exact_pr_event_filter_and_sanitized_run_error_table(self):
         now = dt.datetime.now(triage.UTC).isoformat()
-        base = {
-            "name": "CI",
-            "status": "completed",
-            "conclusion": "failure",
-            "created_at": now,
-            "updated_at": now,
-        }
-        runs = [
-            dict(base, id=1, event="pull_request"),
-            dict(base, id=2, event="pull_request_target"),
-            dict(
-                base,
-                id=3,
-                event="push",
-                updated_at="invalid",
-                run_number="3|\n<script>",
-            ),
-        ]
-        job = {"id": 9, "name": "job|<script>\nline", "conclusion": "failure"}
-        paths = []
-
-        def pages(api, token, path, key):
-            paths.append(path)
-            return iter(runs if key == "workflow_runs" else [job])
-
-        with (
-            mock.patch.object(triage, "github_pages", side_effect=pages),
-            mock.patch.object(
-                triage,
-                "request",
-                side_effect=lambda url, token: (
-                    b'{"private":false}'
-                    if url.endswith("/repos/o/r")
-                    else b"ordinary output"
-                ),
-            ),
-            redirect_stdout(io.StringIO()),
-            redirect_stderr(io.StringIO()),
-        ):
-            self.assertEqual(triage.main(self.env), 1)
-        self.assertEqual(
-            paths,
-            ["/repos/o/r/actions/runs", "/repos/o/r/actions/runs/2/jobs?filter=latest"],
-        )
-        summary = Path(self.env["GITHUB_STEP_SUMMARY"]).read_text()
-        self.assertIn("| Run | Job | Signature | Status |", summary)
-        self.assertIn("job&#124;&lt;script&gt; line", summary)
-        self.assertIn(
-            "3&#124; &lt;script&gt; (id 3)",
-            summary.replace("&#40;", "(").replace("&#41;", ")"),
-        )
-        self.assertIn("Error: run inspection &#40;ValueError&#41;", summary)
-        self.assertIn("Skipped: no error marker", summary)
-
-    def test_long_running_jobs_duplicates_cap_failures_and_safe_post(self):
-        now = dt.datetime.now(triage.UTC)
-
-        def iso(value):
-            return value.isoformat()
-
-        recent = iso(now - dt.timedelta(minutes=1))
-        run = {
+        self.run = {
             "id": 12,
             "name": "CI",
+            "run_number": 7,
+            "head_branch": "main",
+            "created_at": now,
+            "updated_at": now,
             "status": "completed",
             "conclusion": "failure",
             "event": "push",
-            "created_at": iso(now - dt.timedelta(days=2)),
-            "updated_at": recent,
         }
-        runs = [
-            dict(run, id=1, event="pull_request"),
-            dict(run, id=2, conclusion="success"),
-            dict(run, id=3, updated_at=iso(now - dt.timedelta(days=1))),
-            run,
-        ]
 
-        def job(job_id, name, completed=recent):
-            return {
-                "id": job_id,
-                "name": name,
-                "conclusion": "failure",
-                "completed_at": completed,
-                "steps": [{"name": "build", "conclusion": "failure"}],
-            }
+    def job(self, job_id, name):
+        return {
+            "id": job_id,
+            "name": name,
+            "conclusion": "failure",
+            "steps": [{"name": "build", "conclusion": "failure"}],
+        }
 
-        jobs = [job(1, "A"), job(2, "B"), job(3, "B"), job(4, "C")]
-
-        def pages(api, token, path, key):
-            if key == "workflow_runs":
-                return iter(runs)
-            return iter(jobs)
-
-        def request(url, token):
-            return (
-                b'{"private":true}'
-                if url.endswith("/repos/o/r")
-                else b"2026-01-02T03:04:05Z ##[error]secret failure"
+    def collect_with(self, jobs, runs=None, log=None):
+        def pages(api, token, path, key, **kwargs):
+            return iter(
+                (runs if runs is not None else [self.run])
+                if key == "workflow_runs"
+                else jobs
             )
-
-        posted = []
-
-        def slack(token, method, params):
-            if method == "conversations.history":
-                return {"ok": True, "messages": []}
-            posted.append(params)
-            return {"ok": True}
-
-        self.env["ALLOW_PRIVATE"] = "true"
-        with (
-            mock.patch.object(triage, "github_pages", side_effect=pages),
-            mock.patch.object(triage, "request", side_effect=request),
-            mock.patch.object(triage, "slack_call", side_effect=slack),
-            mock.patch.object(
-                triage,
-                "investigate",
-                side_effect=[
-                    subprocess.TimeoutExpired("opensre", 300),
-                    "Cause: secret failure. <!here> <@U123> @channel",
-                ],
-            ),
-            redirect_stdout(io.StringIO()),
-        ):
-            self.assertEqual(triage.main(self.env), 1)
-        self.assertEqual(len(posted), 1)
-        self.assertIn("secret failure", posted[0]["text"])
-        self.assertNotIn("<!here>", posted[0]["text"])
-        self.assertNotIn("<@U123>", posted[0]["text"])
-        self.assertIn("AI-generated, unverified", posted[0]["text"])
-        self.assertFalse(posted[0]["mrkdwn"])
-        self.assertNotIn("thread_ts", posted[0])
-        self.assertEqual(len(json.loads(Path(self.env["STATE_PATH"]).read_text())), 1)
-        summary = Path(self.env["GITHUB_STEP_SUMMARY"]).read_text()
-        for expected in (
-            "Runs: 1",
-            "Jobs: 4",
-            "Attempts: 2",
-            "Posted: 1",
-            "Duplicates: 1",
-            "Failed: 1",
-            "| Run | Job | Signature | Status |",
-            "Error: TimeoutExpired",
-            "Skipped: duplicate",
-            "Skipped: investigation limit",
-            "| Posted |",
-        ):
-            self.assertIn(expected, summary)
-
-    def test_history_failure_posts_new_message_and_caches(self):
-        now = dt.datetime.now(triage.UTC).isoformat()
-        run = {
-            "id": 1,
-            "name": "CI",
-            "status": "completed",
-            "conclusion": "failure",
-            "event": "push",
-            "created_at": now,
-            "updated_at": now,
-        }
-        job = {
-            "id": 1,
-            "name": "test",
-            "conclusion": "failure",
-            "completed_at": now,
-            "steps": [],
-        }
-
-        def pages(api, token, path, key):
-            return iter([run] if key == "workflow_runs" else [job])
-
-        def slack_call(token, method, params):
-            if method == "conversations.history":
-                raise RuntimeError("history denied")
-            return {"ok": True}
-
-        with (
-            mock.patch.object(triage, "github_pages", side_effect=pages),
-            mock.patch.object(
-                triage,
-                "request",
-                side_effect=lambda url, token: (
-                    b'{"private":false}'
-                    if url.endswith("/repos/o/r")
-                    else b"##[error]failed"
-                ),
-            ),
-            mock.patch.object(triage, "investigate", return_value="Suggestion"),
-            mock.patch.object(triage, "slack_call", side_effect=slack_call) as slack,
-            redirect_stdout(io.StringIO()),
-            redirect_stderr(io.StringIO()),
-        ):
-            self.assertEqual(triage.main(self.env), 0)
-        self.assertEqual(slack.call_count, 2)
-        payload = slack.call_args_list[1].args[2]
-        self.assertNotIn("thread_ts", payload)
-        self.assertIn("https://github.com/o/r/actions/runs/1", payload["text"])
-        self.assertEqual(len(json.loads(Path(self.env["STATE_PATH"]).read_text())), 1)
-
-    def test_thread_post_cache_reuse_and_skip_logs_without_error_marker(self):
-        now = dt.datetime.now(triage.UTC).isoformat()
-        run = {
-            "id": 1,
-            "name": "CI",
-            "status": "completed",
-            "conclusion": "failure",
-            "event": "push",
-            "created_at": now,
-            "updated_at": now,
-        }
-        jobs = [
-            {
-                "id": 1,
-                "name": "build",
-                "conclusion": "failure",
-                "steps": [{"name": "build", "conclusion": "failure"}],
-            },
-            {"id": 2, "name": "other", "conclusion": "failure", "steps": []},
-        ]
-
-        def pages(api, token, path, key):
-            return iter([run] if key == "workflow_runs" else jobs)
 
         def request(url, token):
             if url.endswith("/repos/o/r"):
                 return b'{"private":false}'
-            if "/jobs/1/" in url:
-                return b"##[error]build failed"
-            return b"private job tail without an error marker"
+            return log(url) if log else b"before\n##[error]failure"
+
+        with (
+            mock.patch.object(triage, "github_pages", side_effect=pages),
+            mock.patch.object(triage, "request", side_effect=request),
+            redirect_stdout(io.StringIO()),
+            redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(triage.collect(self.env), 0)
+        return json.loads((Path(self.env["BUNDLE_DIR"]) / "items.json").read_text())
+
+    def test_query_has_utc_created_cutoff_and_completed_status(self):
+        captured = []
+
+        def pages(api, token, path, key, **kwargs):
+            captured.append((path, kwargs))
+            return iter([])
+
+        before = dt.datetime.now(triage.UTC) - dt.timedelta(minutes=60)
+        with (
+            mock.patch.object(triage, "github_pages", side_effect=pages),
+            mock.patch.object(triage, "request", return_value=b'{"private":false}'),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(triage.collect(self.env), 0)
+        after = dt.datetime.now(triage.UTC) - dt.timedelta(minutes=60)
+        path, options = captured[0]
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)
+        self.assertEqual(query["status"], ["completed"])
+        self.assertTrue(query["created"][0].startswith(">="))
+        self.assertTrue(query["created"][0].endswith("Z"))
+        cutoff = triage.timestamp(query["created"][0][2:])
+        self.assertLessEqual(before, cutoff)
+        self.assertLessEqual(cutoff, after)
+        self.assertEqual(options, {"max_pages": 10})
+        self.assertEqual(
+            Path(self.env["GITHUB_OUTPUT"]).read_text(), "has-work=false\n"
+        )
+        self.assertEqual(
+            json.loads((Path(self.env["BUNDLE_DIR"]) / "state.json").read_text()), {}
+        )
+
+    def test_private_guard_unknown_visibility_opt_in_and_bad_config(self):
+        for visibility in (True, None):
+            with (
+                self.subTest(visibility=visibility),
+                tempfile.TemporaryDirectory() as temp,
+            ):
+                env = dict(
+                    self.env,
+                    BUNDLE_DIR=str(Path(temp) / "bundle"),
+                    GITHUB_STEP_SUMMARY=str(Path(temp) / "summary"),
+                )
+                with (
+                    mock.patch.object(
+                        triage,
+                        "request",
+                        return_value=json.dumps({"private": visibility}).encode(),
+                    ),
+                    mock.patch.object(triage, "github_pages") as pages,
+                    redirect_stderr(io.StringIO()),
+                    redirect_stdout(io.StringIO()),
+                ):
+                    self.assertEqual(triage.collect(env), 1)
+                    pages.assert_not_called()
+        self.env["ALLOW_PRIVATE"] = "true"
+        with (
+            mock.patch.object(triage, "request", return_value=b'{"private":true}'),
+            mock.patch.object(triage, "github_pages", return_value=iter([])),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(triage.collect(self.env), 0)
+        with tempfile.TemporaryDirectory() as temp:
+            env = dict(
+                self.env, LOOKBACK_MINUTES="0", BUNDLE_DIR=str(Path(temp) / "bundle")
+            )
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(triage.collect(env), 1)
+
+    def test_collect_dedup_state_bounds_cost_and_job_errors(self):
+        now = dt.datetime.now(triage.UTC)
+        seen = triage.signature("o/r", "CI", "seen", "build", "##[error]failure")
+        state = {seen: now.isoformat(), "old": (now - dt.timedelta(days=8)).isoformat()}
+        Path(self.env["STATE_PATH"]).write_text(json.dumps(state))
+        jobs = [
+            self.job(1, "seen"),
+            self.job(2, "A"),
+            self.job(3, "A"),
+            self.job(4, "bad"),
+            self.job(5, "noerror"),
+            self.job(6, "B"),
+            self.job(7, "C"),
+        ]
+
+        def log(url):
+            if "/jobs/4/" in url:
+                raise RuntimeError("github-secret")
+            if "/jobs/5/" in url:
+                return b"no marker"
+            return ("x" * 80000 + "\n##[error]failure").encode()
+
+        items = self.collect_with(jobs, log=log)
+        self.assertEqual([item["job"]["name"] for item in items], ["A", "B"])
+        self.assertEqual(len(items[0]["context"].encode()), 60 * 1024)
+        self.assertNotIn("github-secret", json.dumps(items))
+        self.assertNotIn("slack-secret", json.dumps(items))
+        self.assertEqual(
+            json.loads((Path(self.env["BUNDLE_DIR"]) / "state.json").read_text()),
+            {seen: state[seen]},
+        )
+        self.assertEqual(Path(self.env["GITHUB_OUTPUT"]).read_text(), "has-work=true\n")
+        summary = Path(self.env["GITHUB_STEP_SUMMARY"]).read_text()
+        for expected in (
+            "Duplicates: 2",
+            "Selected: 2",
+            "Failed: 1",
+            "Skipped: no error marker",
+            "Skipped: investigation limit",
+        ):
+            self.assertIn(expected, summary)
+        self.assertNotIn("github-secret", summary)
+
+    def test_collect_run_and_listing_errors_keep_partial_results(self):
+        invalid = dict(self.run, id=1, updated_at="invalid", run_number="x|<script>")
+
+        def pages(api, token, path, key, **kwargs):
+            if key == "jobs":
+                return iter([self.job(1, "good")])
+
+            def runs():
+                yield invalid
+                yield self.run
+                raise RuntimeError("sensitive message")
+
+            return runs()
+
+        with (
+            mock.patch.object(triage, "github_pages", side_effect=pages),
+            mock.patch.object(
+                triage,
+                "request",
+                side_effect=lambda url, token: (
+                    b'{"private":false}'
+                    if url.endswith("/repos/o/r")
+                    else b"##[error]failure"
+                ),
+            ),
+            redirect_stdout(io.StringIO()),
+            redirect_stderr(io.StringIO()) as error,
+        ):
+            self.assertEqual(triage.collect(self.env), 0)
+        self.assertEqual(
+            len(json.loads((Path(self.env["BUNDLE_DIR"]) / "items.json").read_text())),
+            1,
+        )
+        self.assertIn("WARNING", error.getvalue())
+        self.assertNotIn("sensitive message", error.getvalue())
+        summary = Path(self.env["GITHUB_STEP_SUMMARY"]).read_text()
+        self.assertIn("x&#124;&lt;script&gt;", summary)
+        self.assertIn("Error: run inspection", summary)
+
+    def test_collect_redacts_github_token_in_context_and_metadata(self):
+        self.run["head_branch"] = "branch-github-secret"
+        jobs = [self.job(1, "job-github-secret")]
+        jobs[0]["steps"][0]["name"] = "step-github-secret"
+        items = self.collect_with(
+            jobs, log=lambda _: b"before github-secret\n##[error]github-secret"
+        )
+        serialized = json.dumps(items)
+        self.assertNotIn("github-secret", serialized)
+        self.assertIn("[REDACTED]", items[0]["context"])
+        self.assertIn("[REDACTED]", items[0]["run"]["head_branch"])
+        self.assertIn("[REDACTED]", items[0]["job"]["name"])
+        self.assertIn("[REDACTED]", items[0]["step"])
+
+    def test_investigate_results_only_and_failure_continues(self):
+        items = self.collect_with([self.job(1, "A"), self.job(2, "B")])
+
+        def invoke(context, env, run, job, step):
+            self.assertEqual(
+                set(env),
+                {
+                    "OPENROUTER_API_KEY",
+                    "OPENSRE_DIR",
+                    "OPENROUTER_BASE_URL",
+                    "MODEL",
+                    "TOOLCALL_MODEL",
+                    "GITHUB_REPOSITORY",
+                },
+            )
+            if job["name"] == "A":
+                raise subprocess.TimeoutExpired("secret", 300)
+            return "Try rebuilding"
+
+        env = {
+            key: value
+            for key, value in self.env.items()
+            if key not in {"GITHUB_TOKEN", "SLACK_BOT_TOKEN"}
+            and not key.startswith("ACTIONS_ID_TOKEN")
+        }
+        env["ACTIONS_RUNTIME_TOKEN"] = "runtime-secret"
+        with (
+            mock.patch.object(triage, "investigate", side_effect=invoke),
+            redirect_stdout(io.StringIO()),
+            redirect_stderr(io.StringIO()) as error,
+        ):
+            self.assertEqual(triage.main(["investigate"], env), 0)
+        results = json.loads(
+            (Path(self.env["RESULT_DIR"]) / "results.json").read_text()
+        )
+        self.assertEqual(
+            results,
+            [
+                {"signature": items[0]["signature"], "status": "failed"},
+                {"signature": items[1]["signature"], "answer": "Try rebuilding"},
+            ],
+        )
+        self.assertNotIn("secret", error.getvalue())
+        self.assertNotIn("context", json.dumps(results))
+
+    def test_investigate_rejects_sensitive_environment_before_invocation(self):
+        for key in (
+            "GITHUB_TOKEN",
+            "GH_TOKEN",
+            "SLACK_BOT_TOKEN",
+            "VAULT_TOKEN",
+            "WRAP_TOKEN",
+            "ACTIONS_ID_TOKEN_REQUEST_URL",
+            "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+        ):
+            with (
+                self.subTest(key=key),
+                mock.patch.object(triage, "investigate") as invoke,
+                redirect_stderr(io.StringIO()),
+            ):
+                self.assertEqual(triage.investigate_stage({key: "secret"}), 1)
+                invoke.assert_not_called()
+
+    def test_post_uses_original_metadata_fallback_and_persists_per_success(self):
+        items = self.collect_with([self.job(1, "A"), self.job(2, "B")])
+        items[0]["run"]["url"] = "https://evil.invalid"
+        (Path(self.env["BUNDLE_DIR"]) / "items.json").write_text(json.dumps(items))
+        results = [
+            {
+                "signature": item["signature"],
+                "answer": "Try <!here> @channel",
+                "run_url": "https://evil.invalid",
+                "step": "evil-step",
+                "channel": "evil-channel",
+            }
+            for item in items
+        ]
+        results.append({"signature": "forged", "answer": "ignored"})
+        result_dir = Path(self.env["RESULT_DIR"])
+        result_dir.mkdir()
+        (result_dir / "results.json").write_text(json.dumps(results))
+        calls = []
+
+        def slack(token, method, params):
+            if method == "conversations.history":
+                raise RuntimeError("private error")
+            calls.append(params)
+            self.assertEqual(
+                len(json.loads(Path(self.env["STATE_PATH"]).read_text())),
+                len(calls) - 1,
+            )
+            return {"ok": True}
+
+        with (
+            mock.patch.object(triage, "slack_call", side_effect=slack),
+            redirect_stdout(io.StringIO()),
+            redirect_stderr(io.StringIO()) as error,
+        ):
+            self.assertEqual(triage.main(["post"], self.env), 0)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(json.loads(Path(self.env["STATE_PATH"]).read_text())), 2)
+        self.assertIn("Slack history unavailable", error.getvalue())
+        self.assertNotIn("private error", error.getvalue())
+        for payload in calls:
+            self.assertEqual(payload["channel"], "trusted-channel")
+            self.assertIn("https://github.com/o/r/actions/runs/12", payload["text"])
+            self.assertIn("Step: build", payload["text"])
+            self.assertNotIn("evil", payload["text"])
+            self.assertNotIn("<!here>", payload["text"])
+            self.assertFalse(payload["mrkdwn"])
+            self.assertNotIn("thread_ts", payload)
+
+    def test_post_skips_forged_duplicate_and_failed_results_and_continues(self):
+        self.env["MAX_INVESTIGATIONS"] = "4"
+        items = self.collect_with(
+            [self.job(1, "A"), self.job(2, "B"), self.job(3, "C"), self.job(4, "D")]
+        )
+        results = [
+            {"signature": items[0]["signature"], "answer": "first"},
+            {"signature": items[0]["signature"], "answer": "second"},
+            {"signature": items[1]["signature"], "status": "failed"},
+            {"signature": items[2]["signature"], "answer": "third"},
+            {"signature": items[3]["signature"], "answer": "fourth"},
+            {"signature": "forged", "answer": "injected"},
+        ]
+        result_dir = Path(self.env["RESULT_DIR"])
+        result_dir.mkdir()
+        (result_dir / "results.json").write_text(json.dumps(results))
+        calls = []
 
         def slack(token, method, params):
             if method == "conversations.history":
                 return {
-                    "ok": True,
                     "messages": [
-                        {"ts": "123.4", "text": "https://github.com/o/r/actions/runs/1"}
-                    ],
+                        {"ts": "123", "text": "https://github.com/o/r/actions/runs/12"}
+                    ]
                 }
+            calls.append(params)
+            if len(calls) == 1:
+                raise RuntimeError("sensitive failure")
             return {"ok": True}
 
         with (
-            mock.patch.object(triage, "github_pages", side_effect=pages),
-            mock.patch.object(triage, "request", side_effect=request),
-            mock.patch.object(
-                triage, "investigate", return_value="Try rebuilding"
-            ) as investigate,
-            mock.patch.object(triage, "slack_call", side_effect=slack) as slack_mock,
-            redirect_stdout(io.StringIO()),
-        ):
-            self.assertEqual(triage.main(self.env), 0)
-            self.assertEqual(triage.main(self.env), 0)
-        investigate.assert_called_once()
-        self.assertEqual(slack_mock.call_count, 2)
-        self.assertEqual(slack_mock.call_args_list[1].args[2]["thread_ts"], "123.4")
-        summary = Path(self.env["GITHUB_STEP_SUMMARY"]).read_text()
-        self.assertIn("No error: 1", summary)
-        self.assertIn("Duplicates: 1", summary)
-        self.assertIn("Skipped: no error marker", summary)
-
-    def test_success_is_persisted_before_later_job_fails(self):
-        now = dt.datetime.now(triage.UTC).isoformat()
-        run = {
-            "id": 1,
-            "name": "CI",
-            "status": "completed",
-            "conclusion": "failure",
-            "event": "push",
-            "created_at": now,
-            "updated_at": now,
-        }
-        jobs = [
-            {"id": 1, "name": "first", "conclusion": "failure"},
-            {"id": 2, "name": "second", "conclusion": "failure"},
-        ]
-
-        def pages(api, token, path, key):
-            return iter([run] if key == "workflow_runs" else jobs)
-
-        def request(url, token):
-            if url.endswith("/repos/o/r"):
-                return b'{"private":false}'
-            return b"##[error]failure"
-
-        def investigate(context, env, run, job, step):
-            path = Path(env["STATE_PATH"])
-            if path.exists():
-                self.assertEqual(len(json.loads(path.read_text())), 1)
-                raise RuntimeError("later job failed")
-            return "Try rebuilding"
-
-        def slack(token, method, params):
-            return {"ok": True, "messages": []}
-
-        with (
-            mock.patch.object(triage, "github_pages", side_effect=pages),
-            mock.patch.object(triage, "request", side_effect=request),
-            mock.patch.object(triage, "investigate", side_effect=investigate),
             mock.patch.object(triage, "slack_call", side_effect=slack),
             redirect_stdout(io.StringIO()),
-            redirect_stderr(io.StringIO()),
+            redirect_stderr(io.StringIO()) as error,
         ):
-            self.assertEqual(triage.main(self.env), 1)
-        self.assertEqual(len(json.loads(Path(self.env["STATE_PATH"]).read_text())), 1)
+            self.assertEqual(triage.post(self.env), 0)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[-1]["thread_ts"], "123")
+        self.assertEqual(
+            list(json.loads(Path(self.env["STATE_PATH"]).read_text())),
+            [items[3]["signature"]],
+        )
+        self.assertNotIn("sensitive failure", error.getvalue())
+        self.assertIn("Failed: 3", Path(self.env["GITHUB_STEP_SUMMARY"]).read_text())
+
+    def test_cli_requires_explicit_subcommand(self):
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(triage.main([], self.env), 2)
+            self.assertEqual(triage.main(["other"], self.env), 2)
 
 
 if __name__ == "__main__":

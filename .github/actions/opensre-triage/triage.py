@@ -137,7 +137,7 @@ def request(url, token, data=None):
         return response.read()
 
 
-def github_pages(api, token, path, key):
+def github_pages(api, token, path, key, max_pages=None):
     page = 1
     while True:
         separator = "&" if "?" in path else "?"
@@ -145,6 +145,12 @@ def github_pages(api, token, path, key):
         items = json.loads(request(url, token))[key]
         yield from items
         if len(items) < 100:
+            return
+        if max_pages and page >= max_pages:
+            print(
+                "WARNING: workflow run page limit reached; results may be incomplete.",
+                file=sys.stderr,
+            )
             return
         page += 1
 
@@ -318,179 +324,9 @@ def markdown_cell(value):
     return re.sub(r"[\\|`*_\[\]()]", lambda match: f"&#{ord(match.group())};", value)
 
 
-def main(env=os.environ):
-    rows = []
-    counts = {
-        "runs": 0,
-        "jobs": 0,
-        "attempts": 0,
-        "posted": 0,
-        "duplicates": 0,
-        "no_error": 0,
-        "limited": 0,
-        "failed": 0,
-    }
-    try:
-        now = dt.datetime.now(UTC)
-        lookback = int(env.get("LOOKBACK_MINUTES", "60"))
-        maximum = int(env.get("MAX_INVESTIGATIONS", "5"))
-        if lookback <= 0 or maximum < 0:
-            raise ValueError("Invalid lookback or investigation limit")
-        repo = env["GITHUB_REPOSITORY"]
-        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
-            raise ValueError("Invalid repository")
-        api = env.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
-        server = env.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
-        token = env["GITHUB_TOKEN"]
-        slack_token = env["SLACK_BOT_TOKEN"]
-        channel = env["SLACK_CHANNEL_ID"]
-        path = env["STATE_PATH"]
-        state = load_state(path, now)
-        repo_path = f"/repos/{repo}"
-        repository = json.loads(request(api + repo_path, token))
-        if (
-            repository.get("private") is not False
-            and env.get("ALLOW_PRIVATE", "false").lower() != "true"
-        ):
-            print(
-                "Repository is private or visibility is unknown; set ALLOW_PRIVATE=true to opt in.",
-                file=sys.stderr,
-            )
-            raise ValueError(
-                "Private or unknown repository visibility requires ALLOW_PRIVATE=true"
-            )
-        cutoff = now - dt.timedelta(minutes=lookback)
-        for run in github_pages(
-            api, token, repo_path + "/actions/runs", "workflow_runs"
-        ):
-            if (
-                run.get("status") != "completed"
-                or run.get("conclusion") != "failure"
-                or run.get("event") == "pull_request"
-            ):
-                continue
-            run_label = f"{run.get('run_number', '?')} (id {run.get('id', '?')})"
-            try:
-                # GitHub exposes updated_at, not a workflow-run completed_at.
-                if not cutoff <= timestamp(run["updated_at"]) <= now:
-                    continue
-                jobs = list(
-                    github_pages(
-                        api,
-                        token,
-                        f"{repo_path}/actions/runs/{int(run['id'])}/jobs?filter=latest",
-                        "jobs",
-                    )
-                )
-                counts["runs"] += 1
-            except Exception as exc:
-                print(
-                    f"Failed to inspect a run ({type(exc).__name__}).", file=sys.stderr
-                )
-                counts["failed"] += 1
-                rows.append(
-                    (
-                        run_label,
-                        "—",
-                        "—",
-                        f"Error: run inspection ({type(exc).__name__})",
-                    )
-                )
-                continue
-            for job in jobs:
-                if job.get("conclusion") != "failure":
-                    continue
-                counts["jobs"] += 1
-                job_label = job.get("name", "")
-                key = "—"
-                try:
-                    log = request(
-                        api + f"{repo_path}/actions/jobs/{int(job['id'])}/logs", token
-                    ).decode("utf-8", errors="replace")
-                    context, first_error, error_lines = extract_context(log)
-                    if not error_lines:
-                        counts["no_error"] += 1
-                        rows.append(
-                            (run_label, job_label, key, "Skipped: no error marker")
-                        )
-                        continue
-                    step = next(
-                        (
-                            s.get("name", "")
-                            for s in job.get("steps", [])
-                            if s.get("conclusion") == "failure"
-                        ),
-                        "",
-                    )
-                    key = signature(
-                        repo,
-                        run.get("name", ""),
-                        job.get("name", ""),
-                        step,
-                        first_error,
-                    )
-                    if key in state:
-                        counts["duplicates"] += 1
-                        rows.append((run_label, job_label, key, "Skipped: duplicate"))
-                        continue
-                    if counts["attempts"] >= maximum:
-                        counts["limited"] += 1
-                        rows.append(
-                            (run_label, job_label, key, "Skipped: investigation limit")
-                        )
-                        continue
-                    counts["attempts"] += 1
-                    answer = investigate(context, env, run, job, step)
-                    run_url = f"{server}/{repo}/actions/runs/{int(run['id'])}"
-                    try:
-                        thread = find_thread(
-                            slack_token, channel, run_url, run["created_at"]
-                        )
-                    except Exception:
-                        print(
-                            "Slack history unavailable; posting a new message.",
-                            file=sys.stderr,
-                        )
-                        thread = None
-                    text = slack_text(
-                        f"AI-generated, unverified CI investigation for {run_url}\n"
-                        f"Job: {job_label} | Step: {step}\n\n{answer[:3000]}"
-                    )
-                    payload = {
-                        "channel": channel,
-                        "text": text,
-                        "mrkdwn": False,
-                        "link_names": False,
-                        "parse": "none",
-                        "unfurl_links": False,
-                        "unfurl_media": False,
-                    }
-                    if thread:
-                        payload["thread_ts"] = thread
-                    slack_call(slack_token, "chat.postMessage", payload)
-                    state[key] = dt.datetime.now(UTC).isoformat()
-                    save_state(path, state)
-                    counts["posted"] += 1
-                    rows.append((run_label, job_label, key, "Posted"))
-                except Exception as exc:
-                    print(
-                        f"Failed to process a job ({type(exc).__name__}).",
-                        file=sys.stderr,
-                    )
-                    counts["failed"] += 1
-                    rows.append(
-                        (run_label, job_label, key, f"Error: {type(exc).__name__}")
-                    )
-        save_state(path, state)
-    except Exception as exc:
-        counts["failed"] += 1
-        rows.append(("—", "—", "—", f"Error: {type(exc).__name__}"))
-        print(
-            f"Triage failed ({type(exc).__name__}); check configuration and permissions.",
-            file=sys.stderr,
-        )
-    summary = (
-        "## OpenSRE triage\n\n"
+def summary(env, stage, counts, rows):
+    text = (
+        f"## OpenSRE triage: {stage}\n\n"
         + "\n".join(
             f"- {key.replace('_', ' ').capitalize()}: {value}"
             for key, value in counts.items()
@@ -501,11 +337,387 @@ def main(env=os.environ):
             for row in rows
         )
     )
-    print(summary, end="")
+    print(text, end="")
     if env.get("GITHUB_STEP_SUMMARY"):
         with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as file:
-            file.write(summary)
-    return 1 if counts["failed"] else 0
+            file.write(text)
+
+
+def collect(env):
+    rows = []
+    counts = dict(
+        runs=0, jobs=0, selected=0, duplicates=0, no_error=0, limited=0, failed=0
+    )
+    items = []
+    try:
+        now = dt.datetime.now(UTC)
+        lookback = int(env.get("LOOKBACK_MINUTES", "60"))
+        maximum = int(env.get("MAX_INVESTIGATIONS", "5"))
+        if lookback <= 0 or maximum < 0:
+            raise ValueError("Invalid lookback or investigation limit")
+        repo = env["GITHUB_REPOSITORY"]
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+            raise ValueError("Invalid repository")
+        api = env.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+        token = env["GITHUB_TOKEN"]
+        if not token:
+            raise ValueError("Missing GitHub token")
+        bundle = Path(env["BUNDLE_DIR"])
+        bundle.mkdir(parents=True, exist_ok=True)
+        if any(bundle.iterdir()):
+            raise ValueError("Bundle directory must be empty")
+        state = load_state(env["STATE_PATH"], now)
+        repo_path = f"/repos/{repo}"
+        repository = json.loads(request(api + repo_path, token))
+        if (
+            repository.get("private") is not False
+            and env.get("ALLOW_PRIVATE", "false").lower() != "true"
+        ):
+            print(
+                "Repository is private or visibility is unknown; set ALLOW_PRIVATE=true to opt in.",
+                file=sys.stderr,
+            )
+            raise ValueError("Private or unknown repository visibility")
+        cutoff = now - dt.timedelta(minutes=lookback)
+        query = urllib.parse.urlencode(
+            {
+                "created": ">=" + cutoff.isoformat().replace("+00:00", "Z"),
+                "status": "completed",
+            }
+        )
+        seen = set(state)
+        try:
+            for run in github_pages(
+                api,
+                token,
+                repo_path + "/actions/runs?" + query,
+                "workflow_runs",
+                max_pages=10,
+            ):
+                if not isinstance(run, dict):
+                    counts["failed"] += 1
+                    rows.append(("—", "—", "—", "Error: invalid run"))
+                    continue
+                if (
+                    run.get("status") != "completed"
+                    or run.get("conclusion") != "failure"
+                    or run.get("event") == "pull_request"
+                ):
+                    continue
+                run_label = (
+                    f"{run.get('run_number', '?')} (id {run.get('id', '?')})".replace(
+                        token, "[REDACTED]"
+                    )
+                )
+                try:
+                    if not cutoff <= timestamp(run["updated_at"]) <= now:
+                        continue
+                    jobs = list(
+                        github_pages(
+                            api,
+                            token,
+                            f"{repo_path}/actions/runs/{int(run['id'])}/jobs?filter=latest",
+                            "jobs",
+                        )
+                    )
+                    counts["runs"] += 1
+                except Exception as exc:
+                    print(
+                        f"Failed to inspect a run ({type(exc).__name__}).",
+                        file=sys.stderr,
+                    )
+                    counts["failed"] += 1
+                    rows.append(
+                        (
+                            run_label,
+                            "—",
+                            "—",
+                            f"Error: run inspection ({type(exc).__name__})",
+                        )
+                    )
+                    continue
+                for job in jobs:
+                    if not isinstance(job, dict):
+                        counts["failed"] += 1
+                        rows.append((run_label, "—", "—", "Error: invalid job"))
+                        continue
+                    if job.get("conclusion") != "failure":
+                        continue
+                    counts["jobs"] += 1
+                    job_label = str(job.get("name", "")).replace(token, "[REDACTED]")
+                    key = "—"
+                    try:
+                        log = (
+                            request(
+                                api + f"{repo_path}/actions/jobs/{int(job['id'])}/logs",
+                                token,
+                            )
+                            .decode("utf-8", errors="replace")
+                            .replace(token, "[REDACTED]")
+                        )
+                        context, first_error, error_lines = extract_context(log)
+                        if not error_lines:
+                            counts["no_error"] += 1
+                            rows.append(
+                                (run_label, job_label, key, "Skipped: no error marker")
+                            )
+                            continue
+                        step = next(
+                            (
+                                s.get("name", "")
+                                for s in job.get("steps", [])
+                                if s.get("conclusion") == "failure"
+                            ),
+                            "",
+                        ).replace(token, "[REDACTED]")
+                        key = signature(
+                            repo, run.get("name", ""), job_label, step, first_error
+                        )
+                        if key in seen:
+                            counts["duplicates"] += 1
+                            rows.append(
+                                (run_label, job_label, key, "Skipped: duplicate")
+                            )
+                            continue
+                        seen.add(key)
+                        if len(items) >= maximum:
+                            counts["limited"] += 1
+                            rows.append(
+                                (
+                                    run_label,
+                                    job_label,
+                                    key,
+                                    "Skipped: investigation limit",
+                                )
+                            )
+                            continue
+                        run_info = {
+                            field: run.get(field, "")
+                            for field in (
+                                "id",
+                                "name",
+                                "head_branch",
+                                "run_number",
+                                "created_at",
+                            )
+                        }
+                        run_info = {
+                            key: value.replace(token, "[REDACTED]")
+                            if isinstance(value, str)
+                            else value
+                            for key, value in run_info.items()
+                        }
+                        items.append(
+                            {
+                                "signature": key,
+                                "repository": repo,
+                                "run": run_info,
+                                "job": {"id": job["id"], "name": job_label},
+                                "step": step,
+                                "context": bound_context(context),
+                            }
+                        )
+                        counts["selected"] += 1
+                    except Exception as exc:
+                        seen.discard(key)
+                        print(
+                            f"Failed to process a job ({type(exc).__name__}).",
+                            file=sys.stderr,
+                        )
+                        counts["failed"] += 1
+                        rows.append(
+                            (run_label, job_label, key, f"Error: {type(exc).__name__}")
+                        )
+        except Exception as exc:
+            print(
+                f"WARNING: workflow run listing failed ({type(exc).__name__}); using partial results.",
+                file=sys.stderr,
+            )
+            counts["failed"] += 1
+            rows.append(("—", "—", "—", f"Error: run listing ({type(exc).__name__})"))
+        save_state(bundle / "state.json", state)
+        (bundle / "items.json").write_text(json.dumps(items) + "\n", encoding="utf-8")
+        if env.get("GITHUB_OUTPUT"):
+            with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as file:
+                file.write(f"has-work={'true' if items else 'false'}\n")
+    except Exception as exc:
+        counts["failed"] += 1
+        rows.append(("—", "—", "—", f"Error: {type(exc).__name__}"))
+        print(
+            f"Collection failed ({type(exc).__name__}); check configuration and permissions.",
+            file=sys.stderr,
+        )
+        summary(env, "collect", counts, rows)
+        return 1
+    summary(env, "collect", counts, rows)
+    return 0
+
+
+def investigate_stage(env):
+    rows = []
+    counts = dict(attempts=0, failed=0)
+    try:
+        if any(
+            key
+            in {
+                "GITHUB_TOKEN",
+                "GH_TOKEN",
+                "SLACK_BOT_TOKEN",
+                "VAULT_TOKEN",
+                "WRAP_TOKEN",
+            }
+            or key.startswith("ACTIONS_ID_TOKEN")
+            for key in env
+        ):
+            raise ValueError("Investigation requires an isolated environment")
+        items = json.loads(
+            (Path(env["BUNDLE_DIR"]) / "items.json").read_text(encoding="utf-8")
+        )
+        if not isinstance(items, list):
+            raise ValueError("Invalid items")
+        child = {
+            key: env[key]
+            for key in (
+                "OPENROUTER_API_KEY",
+                "OPENSRE_DIR",
+                "OPENROUTER_BASE_URL",
+                "MODEL",
+                "TOOLCALL_MODEL",
+            )
+        }
+        if env.get("RUNNER_TEMP"):
+            child["RUNNER_TEMP"] = env["RUNNER_TEMP"]
+        result_dir = Path(env["RESULT_DIR"])
+        result_dir.mkdir(parents=True, exist_ok=True)
+        results = []
+        for item in items:
+            key = item.get("signature", "")
+            counts["attempts"] += 1
+            try:
+                child["GITHUB_REPOSITORY"] = item["repository"]
+                answer = investigate(
+                    item["context"], child, item["run"], item["job"], item["step"]
+                )
+                results.append({"signature": key, "answer": answer})
+            except Exception as exc:
+                counts["failed"] += 1
+                results.append({"signature": key, "status": "failed"})
+                print(f"Investigation failed ({type(exc).__name__}).", file=sys.stderr)
+                rows.append(("—", "—", key, f"Error: {type(exc).__name__}"))
+        (result_dir / "results.json").write_text(
+            json.dumps(results) + "\n", encoding="utf-8"
+        )
+    except Exception as exc:
+        print(
+            f"Investigation stage failed ({type(exc).__name__}); check configuration.",
+            file=sys.stderr,
+        )
+        return 1
+    summary(env, "investigate", counts, rows)
+    return 0
+
+
+def post(env):
+    rows = []
+    counts = dict(posted=0, failed=0)
+    try:
+        bundle = Path(env["BUNDLE_DIR"])
+        items = json.loads((bundle / "items.json").read_text(encoding="utf-8"))
+        results = json.loads(
+            (Path(env["RESULT_DIR"]) / "results.json").read_text(encoding="utf-8")
+        )
+        if not isinstance(items, list) or not isinstance(results, list):
+            raise ValueError("Invalid artifact")
+        state = load_state(bundle / "state.json", dt.datetime.now(UTC))
+        token, channel, path = (
+            env["SLACK_BOT_TOKEN"],
+            env["SLACK_CHANNEL_ID"],
+            env["STATE_PATH"],
+        )
+        repo = env["GITHUB_REPOSITORY"]
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+            raise ValueError("Invalid repository")
+        server = env.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
+        save_state(path, state)
+        by_signature = {}
+        for result in results:
+            if isinstance(result, dict) and isinstance(result.get("signature"), str):
+                key = result["signature"]
+                if key in by_signature:
+                    by_signature[key] = None
+                else:
+                    by_signature[key] = result
+        for item in items:
+            key = item.get("signature", "")
+            run = item.get("run", {})
+            job = item.get("job", {})
+            run_label = f"{run.get('run_number', '?')} (id {run.get('id', '?')})"
+            job_label = job.get("name", "")
+            try:
+                result = by_signature.get(key)
+                if (
+                    not isinstance(result, dict)
+                    or "status" in result
+                    or not isinstance(result.get("answer"), str)
+                    or not result["answer"].strip()
+                ):
+                    raise ValueError("Missing or failed investigation")
+                if key in state:
+                    rows.append((run_label, job_label, key, "Skipped: duplicate"))
+                    continue
+                run_url = f"{server}/{repo}/actions/runs/{int(run['id'])}"
+                try:
+                    thread = find_thread(token, channel, run_url, run["created_at"])
+                except Exception:
+                    print(
+                        "Slack history unavailable; posting a new message.",
+                        file=sys.stderr,
+                    )
+                    thread = None
+                text = slack_text(
+                    f"AI-generated, unverified CI investigation for {run_url}\nJob: {job_label} | Step: {item['step']}\n\n{result['answer'][:3000]}"
+                )
+                payload = {
+                    "channel": channel,
+                    "text": text,
+                    "mrkdwn": False,
+                    "link_names": False,
+                    "parse": "none",
+                    "unfurl_links": False,
+                    "unfurl_media": False,
+                }
+                if thread:
+                    payload["thread_ts"] = thread
+                slack_call(token, "chat.postMessage", payload)
+                state[key] = dt.datetime.now(UTC).isoformat()
+                save_state(path, state)
+                counts["posted"] += 1
+                rows.append((run_label, job_label, key, "Posted"))
+            except Exception as exc:
+                print(
+                    f"Failed to post an investigation ({type(exc).__name__}).",
+                    file=sys.stderr,
+                )
+                counts["failed"] += 1
+                rows.append((run_label, job_label, key, f"Error: {type(exc).__name__}"))
+    except Exception as exc:
+        print(
+            f"Post stage failed ({type(exc).__name__}); check configuration.",
+            file=sys.stderr,
+        )
+        return 1
+    summary(env, "post", counts, rows)
+    return 0
+
+
+def main(argv=None, env=None):
+    argv = sys.argv[1:] if argv is None else argv
+    env = os.environ if env is None else env
+    stages = {"collect": collect, "investigate": investigate_stage, "post": post}
+    if len(argv) != 1 or argv[0] not in stages:
+        print("Usage: triage.py {collect|investigate|post}", file=sys.stderr)
+        return 2
+    return stages[argv[0]](env)
 
 
 if __name__ == "__main__":
