@@ -1,0 +1,100 @@
+---
+name: opensre-triage-global
+
+on:
+    workflow_call:
+        inputs:
+            lookback-minutes:
+                description: Lookback window for completed failed runs, in minutes.
+                type: number
+                default: 60
+            max-investigations:
+                description: Maximum OpenSRE calls per run.
+                type: number
+                default: 5
+            allow-private:
+                description: Allow private logs to be sent to a third-party LLM.
+                type: boolean
+                default: false
+            opensre-ref:
+                description: Full commit SHA of OpenSRE.
+                type: string
+                default: 4e5d61fc52ddbd639f314a313142c7fe65415ab9
+            openrouter-base-url:
+                description: OpenAI-compatible OpenRouter endpoint.
+                type: string
+                default: https://us.openrouter.ai/api/v1
+            model:
+                description: OpenRouter model for diagnosis.
+                type: string
+                default: z-ai/glm-5.3
+            toolcall-model:
+                description: OpenRouter model for tool calls.
+                type: string
+                default: deepseek/deepseek-v4.1-flash
+            slack-channel-id:
+                description: Slack channel containing failure alerts.
+                type: string
+                default: C076N4G1162
+            vault-secret-path:
+                description: Vault path containing OPENROUTER_API_KEY.
+                type: string
+                default: secret/data/products/smx/ci/opensre
+            vault-slack-secret-path:
+                description: Vault path containing SLACK_BOT_TOKEN.
+                type: string
+                default: secret/data/products/smx/ci/slack
+        secrets:
+            VAULT_ADDR:
+                description: Vault server URL.
+                required: false
+            VAULT_JWT_PATH:
+                description: Vault JWT authentication path.
+                required: false
+            VAULT_JWT_ROLE:
+                description: Vault JWT role.
+                required: false
+            VAULT_JWT_AUDIENCE:
+                description: Vault JWT audience.
+                required: false
+
+permissions: {}
+
+jobs:
+    triage:
+        name: Triage failed CI jobs
+        runs-on: ubuntu-latest
+        timeout-minutes: 60
+        concurrency:
+            group: opensre-triage-${{ github.repository }}
+            cancel-in-progress: false
+        permissions:
+            actions: read
+            contents: read
+            id-token: write
+        steps:
+            - name: Check out reusable workflow source
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  repository: ${{ job.workflow_repository }}
+                  ref: ${{ job.workflow_sha }}
+                  path: .opensre-triage-source
+                  persist-credentials: false
+            - name: Diagnose failures
+              # This path is checked out from job.workflow_sha, not from the caller.
+              uses: ./.opensre-triage-source/.github/actions/opensre-triage # zizmor: ignore[self-repository]
+              with:
+                  lookback-minutes: ${{ inputs.lookback-minutes }}
+                  max-investigations: ${{ inputs.max-investigations }}
+                  allow-private: ${{ inputs.allow-private }}
+                  opensre-ref: ${{ inputs.opensre-ref }}
+                  openrouter-base-url: ${{ inputs.openrouter-base-url }}
+                  model: ${{ inputs.model }}
+                  toolcall-model: ${{ inputs.toolcall-model }}
+                  slack-channel-id: ${{ inputs.slack-channel-id }}
+                  vault-secret-path: ${{ inputs.vault-secret-path }}
+                  vault-slack-secret-path: ${{ inputs.vault-slack-secret-path }}
+                  vault-url: ${{ secrets.VAULT_ADDR || 'https://vault.int.camunda.com' }}
+                  vault-jwt-path: ${{ secrets.VAULT_JWT_PATH || 'github-actions-camunda' }}
+                  vault-jwt-role: ${{ secrets.VAULT_JWT_ROLE || 'github-actions-smx-ci' }}
+                  vault-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE || 'camunda-vault' }}

@@ -1,0 +1,146 @@
+---
+name: Triage failed CI jobs with OpenSRE
+description: |
+    Sends failed job log excerpts to OpenRouter and posts unverified AI suggestions to Slack.
+    Logs can contain sensitive data even in public repositories; review the data-sharing policy
+    before enabling this action. Private repositories require `allow-private: true`.
+
+    The calling job needs `actions: read`, `contents: read` and `id-token: write`. Vault must
+    grant the role access to the OpenRouter and Slack secrets. The Slack bot needs `chat:write`
+    and channel access. Thread replies also need the appropriate history scope, such as
+    `channels:history` for public channels; without it the action posts a new message.
+
+    Successfully posted signatures remain in the Actions cache for seven days. Cache eviction,
+    branch boundaries or concurrent independent callers can cause duplicates. The reusable
+    workflow serializes its own runs. This action installs a checksum-pinned Linux x86-64 `uv` wheel.
+
+inputs:
+    lookback-minutes:
+        description: Lookback window for completed failed runs, in minutes.
+        default: '60'
+    max-investigations:
+        description: Maximum OpenSRE calls per run.
+        default: '5'
+    allow-private:
+        description: Allow private repository logs to be sent to a third-party LLM.
+        default: 'false'
+    opensre-ref:
+        description: Full commit SHA of OpenSRE.
+        default: 4e5d61fc52ddbd639f314a313142c7fe65415ab9
+    openrouter-base-url:
+        description: OpenAI-compatible OpenRouter endpoint.
+        default: https://us.openrouter.ai/api/v1
+    model:
+        description: OpenRouter model for diagnosis.
+        default: z-ai/glm-5.3
+    toolcall-model:
+        description: OpenRouter model for tool calls.
+        default: deepseek/deepseek-v4.1-flash
+    slack-channel-id:
+        description: Slack channel containing failure alerts.
+        default: C076N4G1162
+    vault-secret-path:
+        description: Vault path containing `OPENROUTER_API_KEY`.
+        default: secret/data/products/smx/ci/opensre
+    vault-slack-secret-path:
+        description: Vault path containing `SLACK_BOT_TOKEN`.
+        default: secret/data/products/smx/ci/slack
+    vault-url:
+        description: Vault server URL.
+        default: https://vault.int.camunda.com
+    vault-jwt-path:
+        description: Vault JWT authentication path.
+        default: github-actions-camunda
+    vault-jwt-role:
+        description: Vault JWT role.
+        default: github-actions-smx-ci
+    vault-jwt-audience:
+        description: Vault JWT audience.
+        default: camunda-vault
+
+runs:
+    using: composite
+    steps:
+        - name: Check repository visibility
+          shell: bash
+          env:
+              GH_TOKEN: ${{ github.token }}
+              ALLOW_PRIVATE: ${{ inputs.allow-private }}
+          run: |
+              set -euo pipefail
+              private=$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.private')
+              if [[ "$private" != false && "$ALLOW_PRIVATE" != true ]]; then
+                echo '::error::Private repository logs require allow-private: true before they can be sent to a third-party LLM.'
+                exit 1
+              fi
+
+        - name: Set up Python
+          uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+          with:
+              python-version: '3.12'
+
+        - name: Install pinned OpenSRE
+          shell: bash
+          env:
+              OPENSRE_REF: ${{ inputs.opensre-ref }}
+          run: |
+              set -euo pipefail
+              unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_RUNTIME_TOKEN GITHUB_TOKEN GH_TOKEN
+              [[ "$OPENSRE_REF" =~ ^[0-9a-f]{40}$ ]] || { echo '::error::opensre-ref must be a full lowercase commit SHA'; exit 1; }
+              git clone --no-checkout https://github.com/Tracer-Cloud/opensre.git "${RUNNER_TEMP}/opensre"
+              git -C "${RUNNER_TEMP}/opensre" checkout --detach "$OPENSRE_REF"
+              [[ "$(git -C "${RUNNER_TEMP}/opensre" rev-parse HEAD)" == "$OPENSRE_REF" ]]
+              # Update the Linux x86-64 wheel checksum whenever the version changes.
+              # renovate: datasource=pypi depName=uv
+              UV_VERSION="0.13.4"
+              UV_SHA256="05e4332791b4d55b6dde8695b7fa6079b26991519f44760887c5dfbd5ca4fe53"
+              python -m pip install --only-binary=:all: --require-hashes -r <(printf 'uv==%s --hash=sha256:%s\n' "$UV_VERSION" "$UV_SHA256")
+              cd "${RUNNER_TEMP}/opensre"
+              uv sync --frozen --no-dev
+
+        - name: Restore signatures
+          uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+          with:
+              path: ${{ runner.temp }}/opensre-triage-state.json
+              key: opensre-triage-v1-${{ github.run_id }}-${{ github.run_attempt }}
+              restore-keys: |
+                  opensre-triage-v1-
+
+        - name: Import secrets
+          id: vault
+          uses: camunda/infraex-common-config/.github/actions/vault-secrets@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
+          with:
+              url: ${{ inputs.vault-url }}
+              path: ${{ inputs.vault-jwt-path }}
+              role: ${{ inputs.vault-jwt-role }}
+              jwt_audience: ${{ inputs.vault-jwt-audience }}
+              export_env: false
+              secrets: |
+                  ${{ inputs.vault-secret-path }} OPENROUTER_API_KEY | OPENROUTER_API_KEY;
+                  ${{ inputs.vault-slack-secret-path }} SLACK_BOT_TOKEN | SLACK_BOT_TOKEN;
+
+        - name: Investigate failures
+          id: triage
+          shell: bash
+          env:
+              ACTION_PATH: ${{ github.action_path }}
+              GITHUB_TOKEN: ${{ github.token }}
+              STATE_PATH: ${{ runner.temp }}/opensre-triage-state.json
+              OPENSRE_DIR: ${{ runner.temp }}/opensre
+              LOOKBACK_MINUTES: ${{ inputs.lookback-minutes }}
+              MAX_INVESTIGATIONS: ${{ inputs.max-investigations }}
+              ALLOW_PRIVATE: ${{ inputs.allow-private }}
+              OPENROUTER_BASE_URL: ${{ inputs.openrouter-base-url }}
+              MODEL: ${{ inputs.model }}
+              TOOLCALL_MODEL: ${{ inputs.toolcall-model }}
+              SLACK_CHANNEL_ID: ${{ inputs.slack-channel-id }}
+              OPENROUTER_API_KEY: ${{ fromJSON(steps.vault.outputs.secrets).OPENROUTER_API_KEY }}
+              SLACK_BOT_TOKEN: ${{ fromJSON(steps.vault.outputs.secrets).SLACK_BOT_TOKEN }}
+          run: python "${ACTION_PATH}/triage.py"
+
+        - name: Save signatures
+          if: ${{ always() && steps.triage.outcome != 'skipped' }}
+          uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+          with:
+              path: ${{ runner.temp }}/opensre-triage-state.json
+              key: opensre-triage-v1-${{ github.run_id }}-${{ github.run_attempt }}
