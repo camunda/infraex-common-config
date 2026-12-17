@@ -52,6 +52,10 @@ jobs:
               if: ${{ !cancelled() }}
               run: bash .github/actions/vault-secrets/test.sh
 
+            - name: Run the OpenSRE triage tests
+              if: ${{ !cancelled() }}
+              run: python3 -m unittest discover -s .github/actions/opensre-triage -p 'test_*.py'
+
     asdf-install-tooling:
         runs-on: ubuntu-latest
         timeout-minutes: 15

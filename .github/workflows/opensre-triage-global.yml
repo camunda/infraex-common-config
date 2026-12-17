@@ -1,0 +1,251 @@
+---
+name: opensre-triage-global
+
+on:
+    workflow_call:
+        inputs:
+            lookback-minutes:
+                description: Lookback window for completed failed runs, in minutes.
+                type: number
+                default: 60
+            max-investigations:
+                description: Maximum OpenSRE calls per run.
+                type: number
+                default: 5
+            allow-private:
+                description: Allow private logs to be sent to a third-party LLM.
+                type: boolean
+                default: false
+            opensre-ref:
+                description: Full commit SHA of OpenSRE.
+                type: string
+                default: 4e5d61fc52ddbd639f314a313142c7fe65415ab9
+            openrouter-base-url:
+                description: OpenAI-compatible OpenRouter endpoint.
+                type: string
+                default: https://us.openrouter.ai/api/v1
+            model:
+                description: OpenRouter model for diagnosis.
+                type: string
+                default: z-ai/glm-5.3
+            toolcall-model:
+                description: OpenRouter model for tool calls.
+                type: string
+                default: deepseek/deepseek-v4.1-flash
+            slack-channel-id:
+                description: Slack channel containing failure alerts.
+                type: string
+                default: C076N4G1162
+            vault-secret-path:
+                description: Vault path containing OPENROUTER_API_KEY.
+                type: string
+                default: secret/data/products/smx/ci/opensre
+            vault-slack-secret-path:
+                description: Vault path containing SLACK_BOT_TOKEN.
+                type: string
+                default: secret/data/products/smx/ci/slack
+        secrets:
+            VAULT_ADDR:
+                description: Vault server URL.
+                required: false
+            VAULT_JWT_PATH:
+                description: Vault JWT authentication path.
+                required: false
+            VAULT_JWT_ROLE:
+                description: Vault JWT role.
+                required: false
+            VAULT_JWT_AUDIENCE:
+                description: Vault JWT audience.
+                required: false
+
+permissions: {}
+
+concurrency:
+    group: opensre-triage-${{ github.repository }}
+    cancel-in-progress: false
+
+jobs:
+    collect:
+        name: Collect failed CI jobs
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            actions: read
+        outputs:
+            has-work: ${{ steps.collect.outputs.has-work }}
+        steps:
+            - name: Check out reusable workflow source
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  repository: ${{ job.workflow_repository }}
+                  ref: ${{ job.workflow_sha }}
+                  path: .opensre-triage-source
+                  persist-credentials: false
+            - name: Restore signatures
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+              with:
+                  path: ${{ runner.temp }}/opensre-triage-state.json
+                  key: opensre-triage-v1-${{ github.run_id }}-${{ github.run_attempt }}
+                  restore-keys: |
+                      opensre-triage-v1-
+            - name: Collect contexts
+              id: collect
+              env:
+                  GITHUB_TOKEN: ${{ github.token }}
+                  STATE_PATH: ${{ runner.temp }}/opensre-triage-state.json
+                  BUNDLE_DIR: ${{ runner.temp }}/opensre-collection
+                  LOOKBACK_MINUTES: ${{ inputs.lookback-minutes }}
+                  MAX_INVESTIGATIONS: ${{ inputs.max-investigations }}
+                  ALLOW_PRIVATE: ${{ inputs.allow-private }}
+              run: python3 .opensre-triage-source/.github/actions/opensre-triage/triage.py collect
+            - name: Upload contexts
+              if: ${{ steps.collect.outputs.has-work == 'true' }}
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: opensre-collection-${{ github.run_attempt }}
+                  path: ${{ runner.temp }}/opensre-collection
+                  retention-days: 1
+                  if-no-files-found: error
+
+    secrets:
+        name: Wrap the OpenRouter key
+        needs: collect
+        if: ${{ needs.collect.outputs.has-work == 'true' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            id-token: write
+        outputs:
+            wrap-token: ${{ steps.wrap.outputs.wrap-token }}
+        steps:
+            - name: Wrap the OpenRouter key from Vault
+              id: wrap
+              uses: camunda/infra-global-github-actions/vault-wrapped-secrets/wrap@6644ac7ceab8e1b32359cc25a5161c46156fc319 # vault-wrapped-secrets-1.0.1
+              with:
+                  vault-url: ${{ secrets.VAULT_ADDR || vars.VAULT_ADDR || 'https://vault.int.camunda.com' }}
+                  vault-auth-jwt-path: ${{ secrets.VAULT_JWT_PATH || vars.VAULT_JWT_PATH || 'github-actions-camunda' }}
+                  vault-auth-jwt-role: ${{ startsWith(inputs.vault-secret-path, 'secret/data/products/smx/') && 'github-actions-smx-ci' || secrets.VAULT_JWT_ROLE
+                      || vars.VAULT_JWT_ROLE || 'github-actions-smx-ci' }}
+                  vault-auth-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE || vars.VAULT_JWT_AUDIENCE || 'camunda-vault' }}
+                  secrets: |
+                      ${{ inputs.vault-secret-path }} OPENROUTER_API_KEY | OPENROUTER_API_KEY;
+
+    investigate:
+        name: Diagnose failures
+        needs: [collect, secrets]
+        if: ${{ needs.collect.outputs.has-work == 'true' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 60
+        permissions: {}
+        steps:
+            - name: Unwrap the OpenRouter key
+              id: vault
+              uses: camunda/infra-global-github-actions/vault-wrapped-secrets/unwrap@6644ac7ceab8e1b32359cc25a5161c46156fc319 # vault-wrapped-secrets-1.0.1
+              with:
+                  vault-url: ${{ secrets.VAULT_ADDR || vars.VAULT_ADDR || 'https://vault.int.camunda.com' }}
+                  wrap-token: ${{ needs.secrets.outputs.wrap-token }}
+                  export-env: false
+            - name: Check out reusable workflow source
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  repository: ${{ job.workflow_repository }}
+                  ref: ${{ job.workflow_sha }}
+                  path: .opensre-triage-source
+                  persist-credentials: false
+            - name: Download contexts
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: opensre-collection-${{ github.run_attempt }}
+                  path: ${{ runner.temp }}/opensre-collection
+            - name: Set up Python
+              uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+              with:
+                  python-version: '3.12'
+            - name: Install pinned OpenSRE
+              env:
+                  OPENSRE_REF: ${{ inputs.opensre-ref }}
+              run: |
+                  set -euo pipefail
+                  [[ "$OPENSRE_REF" =~ ^[0-9a-f]{40}$ ]] || { echo '::error::opensre-ref must be a full lowercase commit SHA'; exit 1; }
+                  git clone --no-checkout https://github.com/Tracer-Cloud/opensre.git "${RUNNER_TEMP}/opensre"
+                  git -C "${RUNNER_TEMP}/opensre" checkout --detach "$OPENSRE_REF"
+                  [[ "$(git -C "${RUNNER_TEMP}/opensre" rev-parse HEAD)" == "$OPENSRE_REF" ]]
+                  # Update the Linux x86-64 wheel checksum whenever the version changes.
+                  # renovate: datasource=pypi depName=uv
+                  UV_VERSION="0.13.4"
+                  UV_SHA256="05e4332791b4d55b6dde8695b7fa6079b26991519f44760887c5dfbd5ca4fe53"
+                  python -m pip install --only-binary=:all: --require-hashes -r <(printf 'uv==%s --hash=sha256:%s\n' "$UV_VERSION" "$UV_SHA256")
+                  cd "${RUNNER_TEMP}/opensre"
+                  uv sync --frozen --no-dev
+            - name: Investigate contexts
+              env:
+                  BUNDLE_DIR: ${{ runner.temp }}/opensre-collection
+                  RESULT_DIR: ${{ runner.temp }}/opensre-results
+                  OPENSRE_DIR: ${{ runner.temp }}/opensre
+                  OPENROUTER_BASE_URL: ${{ inputs.openrouter-base-url }}
+                  MODEL: ${{ inputs.model }}
+                  TOOLCALL_MODEL: ${{ inputs.toolcall-model }}
+                  OPENROUTER_API_KEY: ${{ fromJSON(steps.vault.outputs.secrets).OPENROUTER_API_KEY }}
+              run: python3 .opensre-triage-source/.github/actions/opensre-triage/triage.py investigate
+            - name: Upload diagnoses
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: opensre-results-${{ github.run_attempt }}
+                  path: ${{ runner.temp }}/opensre-results
+                  retention-days: 1
+                  if-no-files-found: error
+
+    post:
+        name: Post diagnoses to Slack
+        needs: [collect, investigate]
+        if: ${{ needs.collect.outputs.has-work == 'true' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            actions: read
+            id-token: write
+        steps:
+            - name: Check out reusable workflow source
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  repository: ${{ job.workflow_repository }}
+                  ref: ${{ job.workflow_sha }}
+                  path: .opensre-triage-source
+                  persist-credentials: false
+            - name: Download contexts
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: opensre-collection-${{ github.run_attempt }}
+                  path: ${{ runner.temp }}/opensre-collection
+            - name: Download diagnoses
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: opensre-results-${{ github.run_attempt }}
+                  path: ${{ runner.temp }}/opensre-results
+            - name: Import Slack token
+              id: vault
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
+              with:
+                  url: ${{ secrets.VAULT_ADDR || vars.VAULT_ADDR || 'https://vault.int.camunda.com' }}
+                  path: ${{ secrets.VAULT_JWT_PATH || vars.VAULT_JWT_PATH || 'github-actions-camunda' }}
+                  role: ${{ startsWith(inputs.vault-slack-secret-path, 'secret/data/products/smx/') && 'github-actions-smx-ci' || secrets.VAULT_JWT_ROLE
+                      || vars.VAULT_JWT_ROLE || 'github-actions-smx-ci' }}
+                  jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE || vars.VAULT_JWT_AUDIENCE || 'camunda-vault' }}
+                  export_env: false
+                  secrets: |
+                      ${{ inputs.vault-slack-secret-path }} SLACK_BOT_TOKEN | SLACK_BOT_TOKEN;
+            - name: Post diagnoses
+              id: post
+              env:
+                  BUNDLE_DIR: ${{ runner.temp }}/opensre-collection
+                  RESULT_DIR: ${{ runner.temp }}/opensre-results
+                  STATE_PATH: ${{ runner.temp }}/opensre-triage-state.json
+                  SLACK_CHANNEL_ID: ${{ inputs.slack-channel-id }}
+                  SLACK_BOT_TOKEN: ${{ fromJSON(steps.vault.outputs.secrets).SLACK_BOT_TOKEN }}
+              run: python3 .opensre-triage-source/.github/actions/opensre-triage/triage.py post
+            - name: Save signatures
+              if: ${{ always() && steps.post.outcome != 'skipped' }}
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+              with:
+                  path: ${{ runner.temp }}/opensre-triage-state.json
+                  key: opensre-triage-v1-${{ github.run_id }}-${{ github.run_attempt }}
