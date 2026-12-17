@@ -25,8 +25,7 @@ run() {
 
 for number in "" 12; do
   run "${number}" "@camunda/smx-medic"
-  [[ "$(head -n1 "${work}/body")" == "@camunda/smx-medic" ]] || { echo "FAIL: mention missing (issue '${number}')"; exit 1; }
-  grep -q "broken link" "${work}/body" || { echo "FAIL: report missing"; exit 1; }
+  [[ "$(cat "${work}/body")" == $'@camunda/smx-medic\n\nbroken link' ]] || { echo "FAIL: unexpected body (issue '${number}')"; exit 1; }
 done
 
 run "" ""
