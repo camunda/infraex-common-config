@@ -31,6 +31,9 @@ inputs:
     issue-labels:
         description: Labels of the issue, separated by commas.
         default: report,automated issue
+    issue-mention:
+        description: Team or user mentioned in the issue body to notify them. GitHub cannot assign an issue to a team. Empty adds no mention.
+        default: '@camunda/smx-medic'
     image:
         description: lychee container image, pinned by tag and digest.
         # renovate: datasource=docker depName=lycheeverse/lychee
@@ -78,9 +81,15 @@ runs:
               ISSUE_NUMBER: ${{ inputs.issue-number }}
               ISSUE_TITLE: ${{ inputs.issue-title }}
               ISSUE_LABELS: ${{ inputs.issue-labels }}
+              ISSUE_MENTION: ${{ inputs.issue-mention }}
           run: |
               set -euo pipefail
 
+              if [[ -n "${ISSUE_MENTION}" ]]; then
+                { printf '%s\n\n' "${ISSUE_MENTION}"; cat lychee/out.md; } > lychee/body.md
+              else
+                cp lychee/out.md lychee/body.md
+              fi
               label_args=()
               IFS=',' read -ra labels <<< "${ISSUE_LABELS}"
               for label in "${labels[@]}"; do
@@ -88,12 +97,12 @@ runs:
               done
               if [[ -n "${ISSUE_NUMBER}" ]]; then
                 gh issue edit "${ISSUE_NUMBER}" --repo "${GITHUB_REPOSITORY}" --title "${ISSUE_TITLE}" \
-                    --body-file lychee/out.md "${label_args[@]}"
+                    --body-file lychee/body.md "${label_args[@]}"
               else
                 create_args=()
                 for label in "${labels[@]}"; do create_args+=(--label "${label}"); done
                 gh issue create --repo "${GITHUB_REPOSITORY}" --title "${ISSUE_TITLE}" \
-                    --body-file lychee/out.md "${create_args[@]}"
+                    --body-file lychee/body.md "${create_args[@]}"
               fi
 
         - name: Fail when links are broken
