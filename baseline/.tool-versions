@@ -11,7 +11,7 @@ golangci-lint 2.15.0
 hadolint 2.15.1
 
 # renovate: datasource=github-releases depName=astral-sh/ruff
-ruff 0.17.7
+ruff 0.17.8
 
 # renovate: datasource=github-releases depName=koalaman/shellcheck extractVersion=^v(?<version>.+)$
 shellcheck 0.11.0
