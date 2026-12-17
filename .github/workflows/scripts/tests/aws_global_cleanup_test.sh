@@ -30,10 +30,16 @@ for arg in "$@"; do
     previous="$arg"
 done
 case "$command" in
-    'iam list-users'|'iam list-roles'|'iam list-policies') ;;
+    'iam list-users'|'iam list-policies') ;;
+    'iam list-roles')
+        if [ "${MOCK_IAM_MODE:-}" = github ] && [[ " $* " != *' NextToken '* ]]; then echo 'smx-github-actions-ci other-role'; fi ;;
+    'iam list-attached-role-policies'|'iam list-role-policies'|'iam list-instance-profiles-for-role') ;;
+    'iam delete-role') echo "delete-role ${*: -1}" >> "$AWS_LOG" ;;
     'iam list-open-id-connect-providers')
-        if [[ " $* " == *' NextToken '* ]]; then echo None; else echo 'arn:aws:iam::123:oidc-provider/example'; fi ;;
-    'iam delete-open-id-connect-provider') echo delete-oidc >> "$AWS_LOG" ;;
+        if [[ " $* " == *' NextToken '* ]]; then echo None
+        elif [ "${MOCK_IAM_MODE:-}" = github ]; then echo 'arn:aws:iam::123:oidc-provider/token.actions.githubusercontent.com arn:aws:iam::123:oidc-provider/example'
+        else echo 'arn:aws:iam::123:oidc-provider/example'; fi ;;
+    'iam delete-open-id-connect-provider') printf 'delete-oidc\ndelete-oidc %s\n' "${*: -1}" >> "$AWS_LOG" ;;
     'route53 list-hosted-zones')
         if [[ " $* " == *' NextToken '* ]]; then echo None; else echo 'Z123 test.hypershift.local.'; fi ;;
     'route53 list-resource-record-sets') echo '[]' ;;
@@ -123,6 +129,15 @@ rm "$tmp/repo/.github/config/permanent_resources_audit_cloud_nuke.yml"
 out=$(run good); rc=$?
 skipped_s3_and_continued
 check 'missing audit config skips S3 and continues global cleanup' $?
+
+cp "$tmp/audit.yml" "$tmp/repo/.github/config/permanent_resources_audit_cloud_nuke.yml"
+out=$(MOCK_IAM_MODE=github run good); rc=$?
+[ "$rc" -eq 0 ] &&
+    grep -Fxq 'delete-oidc arn:aws:iam::123:oidc-provider/example' "$tmp/aws.log" &&
+    ! grep -Fq 'token.actions.githubusercontent.com' "$tmp/aws.log" &&
+    grep -Fxq 'delete-role other-role' "$tmp/aws.log" &&
+    ! grep -Fxq 'delete-role smx-github-actions-ci' "$tmp/aws.log"
+check 'the GitHub Actions OIDC provider and the smx-github-actions roles are kept' $?
 
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

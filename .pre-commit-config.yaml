@@ -61,3 +61,6 @@ repos:
           # silently dropping `unpinned-uses` below the `high` threshold above.
           - id: zizmor
             args: [--no-progress, --min-severity=high, --config=.github/zizmor.yml]
+            # `forbidden-uses` reads each `repo:` of this file as a GitHub repository. Those are
+            # pre-commit hook repositories, not Actions.
+            exclude: ^(baseline/)?\.pre-commit-config\.yaml$

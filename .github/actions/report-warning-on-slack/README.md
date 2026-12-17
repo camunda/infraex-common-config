@@ -24,7 +24,7 @@ caller has detected findings.
 | `vault_jwt_path` | <p>The Vault auth backend path for GitHub OIDC (JWT) authentication. The calling job needs the <code>id-token: write</code> permission.</p> | `true` | `""` |
 | `vault_jwt_role` | <p>The Vault role for GitHub OIDC (JWT) authentication.</p> | `true` | `""` |
 | `vault_jwt_audience` | <p>The GitHub OIDC audience for Vault (JWT) authentication.</p> | `true` | `""` |
-| `vault_secret_path` | <p>The Vault path holding the Slack bot token. Callers outside InfraEx must point it at their own team's secret, never at the InfraEx one.</p> | `false` | `secret/data/products/infrastructure-experience/ci/common` |
+| `vault_secret_path` | <p>The Vault path holding the Slack bot token. Callers outside InfraEx must point it at their own team's secret, never at the InfraEx one.</p> | `false` | `secret/data/products/smx/ci/slack` |
 | `vault_slack_token_key` | <p>The key of the Slack bot token in the Vault secret.</p> | `false` | `SLACK_BOT_TOKEN` |
 | `slack_channel_id` | <p>The Slack channel ID where the warning will be sent.</p> | `false` | `C076N4G1162` |
 | `slack_mention_people` | <p>Optional Slack handles or group mentions to cc on the warning (for example <code>@smx-medic</code>). Left empty by default because warnings are advisory and should not page people. Broadcast mentions (<code>&lt;!here&gt;</code>, <code>&lt;!channel&gt;</code>, <code>&lt;!everyone&gt;</code>) are defused so a warning cannot page a whole channel; user and usergroup mentions still work.</p> | `false` | `""` |
@@ -82,7 +82,7 @@ This action is a `composite` action.
     # at their own team's secret, never at the InfraEx one.
     #
     # Required: false
-    # Default: secret/data/products/infrastructure-experience/ci/common
+    # Default: secret/data/products/smx/ci/slack
 
     vault_slack_token_key:
     # The key of the Slack bot token in the Vault secret.
