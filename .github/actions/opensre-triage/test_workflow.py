@@ -38,6 +38,26 @@ class WorkflowSecurityTests(unittest.TestCase):
         for job in ("collect", "investigate", "post"):
             self.assertIn("persist-credentials: false", jobs[job])
 
+    def test_vault_settings_and_secret_path_role_guards(self):
+        workflow = (
+            Path(__file__).resolve().parents[2] / "workflows/opensre-triage-global.yml"
+        ).read_text(encoding="utf-8")
+        workflow = re.sub(r"\s+", " ", workflow)
+        for name, default, count in (
+            ("VAULT_ADDR", "https://vault.int.camunda.com", 3),
+            ("VAULT_JWT_PATH", "github-actions-camunda", 2),
+            ("VAULT_JWT_AUDIENCE", "camunda-vault", 2),
+        ):
+            expression = f"secrets.{name} || vars.{name} || '{default}'"
+            self.assertEqual(workflow.count(expression), count, name)
+        for path in ("vault-secret-path", "vault-slack-secret-path"):
+            expression = (
+                f"startsWith(inputs.{path}, 'secret/data/products/smx/') "
+                "&& 'github-actions-smx-ci' || secrets.VAULT_JWT_ROLE "
+                "|| vars.VAULT_JWT_ROLE || 'github-actions-smx-ci'"
+            )
+            self.assertEqual(workflow.count(expression), 1, path)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -275,21 +275,19 @@ class ApiTests(unittest.TestCase):
             triage,
             "slack_call",
             return_value={"messages": [], "response_metadata": {"next_cursor": "same"}},
-        ):
-            with self.assertRaises(RuntimeError):
-                triage.find_thread(
-                    "t",
-                    "c",
-                    "https://github.com/o/r/actions/runs/123",
-                    "2026-01-01T00:00:00Z",
-                )
+        ), self.assertRaises(RuntimeError):
+            triage.find_thread(
+                "t",
+                "c",
+                "https://github.com/o/r/actions/runs/123",
+                "2026-01-01T00:00:00Z",
+            )
 
     def test_slack_error_does_not_count_as_success(self):
         with mock.patch.object(
             triage, "request", return_value=b'{"ok":false,"error":"missing_scope"}'
-        ):
-            with self.assertRaises(RuntimeError):
-                triage.slack_call("token", "conversations.history", {"channel": "c"})
+        ), self.assertRaises(RuntimeError):
+            triage.slack_call("token", "conversations.history", {"channel": "c"})
 
 
 class InvestigationTests(unittest.TestCase):
@@ -404,9 +402,8 @@ class InvestigationTests(unittest.TestCase):
                 triage.subprocess,
                 "run",
                 return_value=subprocess.CompletedProcess([], 0, stdout="  ", stderr=""),
-            ):
-                with self.assertRaises(RuntimeError):
-                    triage.investigate("x", env, {}, {}, "")
+            ), self.assertRaises(RuntimeError):
+                triage.investigate("x", env, {}, {}, "")
 
 
 class StageTests(unittest.TestCase):
@@ -586,6 +583,55 @@ class StageTests(unittest.TestCase):
         ):
             self.assertIn(expected, summary)
         self.assertNotIn("github-secret", summary)
+
+    def test_collect_excludes_pull_requests_and_target_events(self):
+        events = (
+            "pull_request",
+            "pull_request_target",
+            "merge_group_target",
+            "push_target",
+            None,
+            "push",
+            "schedule",
+        )
+        runs = [dict(self.run, id=i, event=event) for i, event in enumerate(events, 1)]
+        job_paths = []
+        log_urls = []
+
+        def pages(api, token, path, key, **kwargs):
+            if key == "workflow_runs":
+                return iter(runs)
+            job_paths.append(path)
+            run_id = int(path.split("/actions/runs/")[1].split("/")[0])
+            return iter([self.job(run_id, f"job {run_id}")])
+
+        def request(url, token):
+            if url.endswith("/repos/o/r"):
+                return b'{"private":false}'
+            log_urls.append(url)
+            return f"##[error]failure from {url}".encode()
+
+        with (
+            mock.patch.object(triage, "github_pages", side_effect=pages),
+            mock.patch.object(triage, "request", side_effect=request),
+            redirect_stdout(io.StringIO()),
+            redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(triage.collect(self.env), 0)
+        items = json.loads((Path(self.env["BUNDLE_DIR"]) / "items.json").read_text())
+        self.assertEqual([item["run"]["id"] for item in items], [6, 7])
+        self.assertEqual(
+            job_paths,
+            [f"/repos/o/r/actions/runs/{i}/jobs?filter=latest" for i in (6, 7)],
+        )
+        self.assertEqual(
+            log_urls,
+            [f"https://api.github.com/repos/o/r/actions/jobs/{i}/logs" for i in (6, 7)],
+        )
+        self.assertEqual(
+            [item["context"] for item in items],
+            [f"##[error]failure from {url}" for url in log_urls],
+        )
 
     def test_collect_run_and_listing_errors_keep_partial_results(self):
         invalid = dict(self.run, id=1, updated_at="invalid", run_number="x|<script>")

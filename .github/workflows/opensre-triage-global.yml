@@ -122,10 +122,11 @@ jobs:
               id: wrap
               uses: camunda/infra-global-github-actions/vault-wrapped-secrets/wrap@6644ac7ceab8e1b32359cc25a5161c46156fc319 # vault-wrapped-secrets-1.0.1
               with:
-                  vault-url: ${{ secrets.VAULT_ADDR || 'https://vault.int.camunda.com' }}
-                  vault-auth-jwt-path: ${{ secrets.VAULT_JWT_PATH || 'github-actions-camunda' }}
-                  vault-auth-jwt-role: ${{ secrets.VAULT_JWT_ROLE || 'github-actions-smx-ci' }}
-                  vault-auth-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE || 'camunda-vault' }}
+                  vault-url: ${{ secrets.VAULT_ADDR || vars.VAULT_ADDR || 'https://vault.int.camunda.com' }}
+                  vault-auth-jwt-path: ${{ secrets.VAULT_JWT_PATH || vars.VAULT_JWT_PATH || 'github-actions-camunda' }}
+                  vault-auth-jwt-role: ${{ startsWith(inputs.vault-secret-path, 'secret/data/products/smx/') && 'github-actions-smx-ci' || secrets.VAULT_JWT_ROLE
+                      || vars.VAULT_JWT_ROLE || 'github-actions-smx-ci' }}
+                  vault-auth-jwt-audience: ${{ secrets.VAULT_JWT_AUDIENCE || vars.VAULT_JWT_AUDIENCE || 'camunda-vault' }}
                   secrets: |
                       ${{ inputs.vault-secret-path }} OPENROUTER_API_KEY | OPENROUTER_API_KEY;
 
@@ -141,7 +142,7 @@ jobs:
               id: vault
               uses: camunda/infra-global-github-actions/vault-wrapped-secrets/unwrap@6644ac7ceab8e1b32359cc25a5161c46156fc319 # vault-wrapped-secrets-1.0.1
               with:
-                  vault-url: ${{ secrets.VAULT_ADDR || 'https://vault.int.camunda.com' }}
+                  vault-url: ${{ secrets.VAULT_ADDR || vars.VAULT_ADDR || 'https://vault.int.camunda.com' }}
                   wrap-token: ${{ needs.secrets.outputs.wrap-token }}
                   export-env: false
             - name: Check out reusable workflow source
@@ -225,10 +226,11 @@ jobs:
               id: vault
               uses: camunda/infraex-common-config/.github/actions/vault-secrets@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
               with:
-                  url: ${{ secrets.VAULT_ADDR || 'https://vault.int.camunda.com' }}
-                  path: ${{ secrets.VAULT_JWT_PATH || 'github-actions-camunda' }}
-                  role: ${{ secrets.VAULT_JWT_ROLE || 'github-actions-smx-ci' }}
-                  jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE || 'camunda-vault' }}
+                  url: ${{ secrets.VAULT_ADDR || vars.VAULT_ADDR || 'https://vault.int.camunda.com' }}
+                  path: ${{ secrets.VAULT_JWT_PATH || vars.VAULT_JWT_PATH || 'github-actions-camunda' }}
+                  role: ${{ startsWith(inputs.vault-slack-secret-path, 'secret/data/products/smx/') && 'github-actions-smx-ci' || secrets.VAULT_JWT_ROLE
+                      || vars.VAULT_JWT_ROLE || 'github-actions-smx-ci' }}
+                  jwt_audience: ${{ secrets.VAULT_JWT_AUDIENCE || vars.VAULT_JWT_AUDIENCE || 'camunda-vault' }}
                   export_env: false
                   secrets: |
                       ${{ inputs.vault-slack-secret-path }} SLACK_BOT_TOKEN | SLACK_BOT_TOKEN;

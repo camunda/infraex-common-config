@@ -2,7 +2,27 @@
 
 The reusable workflow `.github/workflows/opensre-triage-global.yml` collects failed
 job logs, sends excerpts to OpenRouter for diagnosis, and posts unverified
-AI-generated suggestions to Slack. It no longer provides a composite action.
+AI-generated suggestions to Slack. Review [Data sharing](#data-sharing) before
+use. It no longer provides a composite action.
+
+## Data sharing
+
+For each selected failed job, the workflow sends a bounded excerpt from the job
+log to OpenRouter: up to 300 lines before the first `##[error]` marker and error
+lines. It also sends repository, workflow, branch, run number, job, and first
+failed step metadata. The excerpt comes from the job log; it is not limited to
+the failed step. Logs can contain sensitive data, even in public repositories.
+
+The default endpoint is the US host `https://us.openrouter.ai/api/v1`. The
+default diagnosis model is `z-ai/glm-5.3`, and the default tool-call model is
+`deepseek/deepseek-v4.1-flash`. The endpoint and models are configurable. Check
+[OpenRouter's privacy policy](https://openrouter.ai/privacy) for data retention.
+Diagnoses are sent to Slack and can quote log evidence. To opt out, do not call
+the workflow. Private repositories are refused unless `allow-private: true`.
+
+The workflow separately retains the collection and diagnosis artifacts in
+GitHub Actions for one day. People with repository access may be able to download
+them.
 
 ## Security boundary
 
@@ -19,12 +39,6 @@ The minimal subprocess environment is defense in depth, not an OS sandbox.
 GitHub also provides an Actions runtime token for same-run artifacts.
 Re-run all jobs after a failure; the wrapping token is single-use.
 
-Log excerpts and metadata are uploaded as an artifact for one day. People with
-repository access may be able to download them. Excerpts leave GitHub for
-OpenRouter, and the diagnosis can quote evidence in Slack. Logs can contain
-sensitive data even in public repositories; review the data-sharing policy
-before use. Private repositories require `allow-private: true`.
-
 The Vault role must read the configured OpenRouter and Slack paths. The Slack
 bot needs `chat:write` and channel access. Thread replies also need the relevant
 history scope, such as `channels:history` for public channels. Without that
@@ -36,8 +50,8 @@ The reusable workflow accepts `lookback-minutes` (default `60`),
 `max-investigations` (`5`), `allow-private` (`false`), `opensre-ref`,
 `openrouter-base-url`, `model`, `toolcall-model`, `slack-channel-id`,
 `vault-secret-path`, and `vault-slack-secret-path`. See the workflow for their
-defaults and optional Vault connection secrets. The caller needs `actions: read`
-and `id-token: write`.
+defaults and optional Vault connection secrets. The caller needs `actions: read`,
+`contents: read`, and `id-token: write`.
 
 The run search uses the creation time and reads at most ten pages. Runs created
 before the lookback window are not included, even if they fail within it. A

@@ -15,8 +15,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-
-UTC = dt.timezone.utc
+UTC = dt.timezone.utc  # noqa: UP017 -- Preserve compatibility with Python before 3.11.
 TTL = dt.timedelta(days=7)
 TIMESTAMP = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z\s*")
 ERROR = re.compile(r"##\[error\]", re.IGNORECASE)
@@ -24,7 +23,7 @@ URL = re.compile(r"https?://[^\s<>|\"']+")
 
 
 def timestamp(value):
-    result = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    result = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))  # noqa: FURB162 -- Support Python before 3.11.
     if result.tzinfo is None:
         raise ValueError("Timestamp has no timezone")
     return result.astimezone(UTC)
@@ -62,7 +61,7 @@ def signature(repo, workflow, job, step, first_error):
     value = re.sub(r"\d+", "<n>", value)
     value = re.sub(r"\s+", " ", value).strip()
     return hashlib.sha256(
-        "|".join((repo, workflow, job, step, value)).encode("utf-8")
+        "|".join((repo, workflow, job, step, value)).encode("utf-8")  # noqa: FLY002 -- Reject non-string signature fields.
     ).hexdigest()
 
 
@@ -72,7 +71,7 @@ def load_state(path, now):
     except FileNotFoundError:
         return {}
     if not isinstance(data, dict):
-        raise ValueError("Invalid state cache")
+        raise ValueError("Invalid state cache")  # noqa: TRY004 -- Preserve the invalid-cache error contract.
     state = {}
     for key, value in data.items():
         try:
@@ -345,9 +344,15 @@ def summary(env, stage, counts, rows):
 
 def collect(env):
     rows = []
-    counts = dict(
-        runs=0, jobs=0, selected=0, duplicates=0, no_error=0, limited=0, failed=0
-    )
+    counts = {
+        "runs": 0,
+        "jobs": 0,
+        "selected": 0,
+        "duplicates": 0,
+        "no_error": 0,
+        "limited": 0,
+        "failed": 0,
+    }
     items = []
     try:
         now = dt.datetime.now(UTC)
@@ -398,10 +403,13 @@ def collect(env):
                     counts["failed"] += 1
                     rows.append(("—", "—", "—", "Error: invalid run"))
                     continue
+                event = run.get("event")
                 if (
                     run.get("status") != "completed"
                     or run.get("conclusion") != "failure"
-                    or run.get("event") == "pull_request"
+                    or not isinstance(event, str)
+                    or event == "pull_request"
+                    or event.endswith("_target")
                 ):
                     continue
                 run_label = (
@@ -421,7 +429,7 @@ def collect(env):
                         )
                     )
                     counts["runs"] += 1
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 -- Isolate each run failure.
                     print(
                         f"Failed to inspect a run ({type(exc).__name__}).",
                         file=sys.stderr,
@@ -518,7 +526,7 @@ def collect(env):
                             }
                         )
                         counts["selected"] += 1
-                    except Exception as exc:
+                    except Exception as exc:  # noqa: BLE001 -- Isolate each job failure.
                         seen.discard(key)
                         print(
                             f"Failed to process a job ({type(exc).__name__}).",
@@ -528,7 +536,7 @@ def collect(env):
                         rows.append(
                             (run_label, job_label, key, f"Error: {type(exc).__name__}")
                         )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 -- Retain partial results when listing fails.
             print(
                 f"WARNING: workflow run listing failed ({type(exc).__name__}); using partial results.",
                 file=sys.stderr,
@@ -540,7 +548,7 @@ def collect(env):
         if env.get("GITHUB_OUTPUT"):
             with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as file:
                 file.write(f"has-work={'true' if items else 'false'}\n")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 -- Report collection-stage failures without exposing details.
         counts["failed"] += 1
         rows.append(("—", "—", "—", f"Error: {type(exc).__name__}"))
         print(
@@ -555,7 +563,7 @@ def collect(env):
 
 def investigate_stage(env):
     rows = []
-    counts = dict(attempts=0, failed=0)
+    counts = {"attempts": 0, "failed": 0}
     try:
         if any(
             key
@@ -574,7 +582,7 @@ def investigate_stage(env):
             (Path(env["BUNDLE_DIR"]) / "items.json").read_text(encoding="utf-8")
         )
         if not isinstance(items, list):
-            raise ValueError("Invalid items")
+            raise ValueError("Invalid items")  # noqa: TRY004 -- Preserve the invalid-artifact error contract.
         child = {
             key: env[key]
             for key in (
@@ -599,7 +607,7 @@ def investigate_stage(env):
                     item["context"], child, item["run"], item["job"], item["step"]
                 )
                 results.append({"signature": key, "answer": answer})
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 -- Isolate each investigation failure.
                 counts["failed"] += 1
                 results.append({"signature": key, "status": "failed"})
                 print(f"Investigation failed ({type(exc).__name__}).", file=sys.stderr)
@@ -607,7 +615,7 @@ def investigate_stage(env):
         (result_dir / "results.json").write_text(
             json.dumps(results) + "\n", encoding="utf-8"
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 -- Report investigation-stage failures without exposing details.
         print(
             f"Investigation stage failed ({type(exc).__name__}); check configuration.",
             file=sys.stderr,
@@ -619,7 +627,7 @@ def investigate_stage(env):
 
 def post(env):
     rows = []
-    counts = dict(posted=0, failed=0)
+    counts = {"posted": 0, "failed": 0}
     try:
         bundle = Path(env["BUNDLE_DIR"])
         items = json.loads((bundle / "items.json").read_text(encoding="utf-8"))
@@ -627,7 +635,7 @@ def post(env):
             (Path(env["RESULT_DIR"]) / "results.json").read_text(encoding="utf-8")
         )
         if not isinstance(items, list) or not isinstance(results, list):
-            raise ValueError("Invalid artifact")
+            raise ValueError("Invalid artifact")  # noqa: TRY004 -- Preserve the invalid-artifact error contract.
         state = load_state(bundle / "state.json", dt.datetime.now(UTC))
         token, channel, path = (
             env["SLACK_BOT_TOKEN"],
@@ -668,7 +676,7 @@ def post(env):
                 run_url = f"{server}/{repo}/actions/runs/{int(run['id'])}"
                 try:
                     thread = find_thread(token, channel, run_url, run["created_at"])
-                except Exception:
+                except Exception:  # noqa: BLE001 -- Fall back to a new message when history lookup fails.
                     print(
                         "Slack history unavailable; posting a new message.",
                         file=sys.stderr,
@@ -693,14 +701,14 @@ def post(env):
                 save_state(path, state)
                 counts["posted"] += 1
                 rows.append((run_label, job_label, key, "Posted"))
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 -- Isolate each post failure.
                 print(
                     f"Failed to post an investigation ({type(exc).__name__}).",
                     file=sys.stderr,
                 )
                 counts["failed"] += 1
                 rows.append((run_label, job_label, key, f"Error: {type(exc).__name__}"))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 -- Report post-stage failures without exposing details.
         print(
             f"Post stage failed ({type(exc).__name__}); check configuration.",
             file=sys.stderr,

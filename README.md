@@ -446,23 +446,70 @@ SMX repositories may use only `actions/*`, `github/*`, `camunda/*` and local act
 
 The Slack actions (`report-failure-on-slack`, `report-warning-on-slack`) and the workflows
 `commit-patch-global`, `release-global` (with `app-token`), `lint-global` and
-`copilot-review-global` log in to Vault with GitHub OIDC. To migrate a caller, in this order:
+`copilot-review-global`, and `opensre-triage-global` log in to Vault with GitHub OIDC.
+To migrate a caller, in this order:
 
 1. **Grant `id-token: write` to the calling job.** Without it, `commit-patch-global` stops at
    startup, and the Slack actions and `release-global` fail with an explicit error. A notifier job
    runs only on `failure()`, so its error appears on that run and not on a green pull request:
    migrate the callers before you take the major update.
-2. Provide `VAULT_ADDR` as a secret.
+2. Provide `VAULT_ADDR` as a secret. `opensre-triage-global` also accepts a variable or its
+   default.
 3. Provide `VAULT_JWT_PATH`, `VAULT_JWT_ROLE` and `VAULT_JWT_AUDIENCE`. They are not secret values.
    The reusable workflows read the secret of that name first, then the organization or repository
    variable of the same name, so a caller that defines them as variables passes nothing. The Slack
    actions take them as inputs: pass `${{ secrets.VAULT_JWT_PATH || vars.VAULT_JWT_PATH }}`.
+   `opensre-triage-global` also has defaults for these settings.
 4. Outside SMX, also set the secret path and key inputs to your own secret.
 
 When `vault-secret-path` is under `secret/data/products/smx/`, which the defaults are, the actions
 and workflows log in with the SMX role `github-actions-smx-ci` and ignore the caller's
 `VAULT_JWT_ROLE`. An SMX caller then needs only `VAULT_ADDR`, `VAULT_JWT_PATH` and
-`VAULT_JWT_AUDIENCE`.
+`VAULT_JWT_AUDIENCE`. For `opensre-triage-global`, the OpenRouter and Slack paths each select
+the SMX role independently.
+
+## OpenSRE CI triage
+
+[`opensre-triage-global.yml`](.github/workflows/opensre-triage-global.yml) diagnoses recent
+failed CI jobs and posts unverified suggestions to Slack. Review its
+[data sharing](.github/actions/opensre-triage/README.md#data-sharing) before calling it.
+
+Create a scheduled and manually dispatched caller like this. Replace `<sha>` with the full
+commit SHA of a release that contains the workflow.
+
+```yaml
+---
+name: OpenSRE CI triage
+
+on:
+    schedule:
+        - cron: '*/15 * * * *'
+    workflow_dispatch:
+
+permissions: {}
+
+jobs:
+    triage:
+        permissions:
+            actions: read
+            contents: read
+            id-token: write
+        uses: camunda/infraex-common-config/.github/workflows/opensre-triage-global.yml@<sha> # <version>
+        secrets:
+            VAULT_ADDR: ${{ secrets.VAULT_ADDR || vars.VAULT_ADDR || 'https://vault.int.camunda.com' }}
+            VAULT_JWT_PATH: ${{ secrets.VAULT_JWT_PATH || vars.VAULT_JWT_PATH || 'github-actions-camunda' }}
+            VAULT_JWT_ROLE: ${{ secrets.VAULT_JWT_ROLE || vars.VAULT_JWT_ROLE || 'github-actions-smx-ci' }}
+            VAULT_JWT_AUDIENCE: ${{ secrets.VAULT_JWT_AUDIENCE || vars.VAULT_JWT_AUDIENCE || 'camunda-vault' }}
+```
+
+The Vault settings use the secret first, then the organization or repository variable, then the
+default shown. The workflow reads `OPENROUTER_API_KEY` from
+`secret/data/products/smx/ci/opensre` and `SLACK_BOT_TOKEN` from
+`secret/data/products/smx/ci/slack` by default. Override `vault-secret-path` and
+`vault-slack-secret-path` for other teams; the selected role for each login must be able to read its
+path. Each path under `secret/data/products/smx/` forces `github-actions-smx-ci` for its Vault login,
+regardless of `VAULT_JWT_ROLE`. See the [triage README](.github/actions/opensre-triage/README.md)
+for inputs and limits.
 
 ## Release
 
