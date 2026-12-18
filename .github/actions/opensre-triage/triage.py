@@ -342,6 +342,13 @@ def summary(env, stage, counts, rows):
             file.write(text)
 
 
+def sent_alert(step):
+    return (
+        step.get("name", "").startswith("Notify in Slack")
+        and step.get("conclusion") == "success"
+    )
+
+
 def collect(env):
     rows = []
     counts = {
@@ -350,6 +357,7 @@ def collect(env):
         "selected": 0,
         "duplicates": 0,
         "no_error": 0,
+        "no_alert": 0,
         "limited": 0,
         "failed": 0,
     }
@@ -408,7 +416,6 @@ def collect(env):
                     run.get("status") != "completed"
                     or run.get("conclusion") != "failure"
                     or not isinstance(event, str)
-                    or event == "pull_request"
                     or event.endswith("_target")
                 ):
                     continue
@@ -444,12 +451,31 @@ def collect(env):
                         )
                     )
                     continue
+                if not any(
+                    sent_alert(step)
+                    for job in jobs
+                    if isinstance(job, dict)
+                    for step in job.get("steps", [])
+                ):
+                    counts["no_alert"] += 1
+                    rows.append((run_label, "—", "—", "Skipped: no successful alert"))
+                    continue
                 for job in jobs:
                     if not isinstance(job, dict):
                         counts["failed"] += 1
                         rows.append((run_label, "—", "—", "Error: invalid job"))
                         continue
                     if job.get("conclusion") != "failure":
+                        continue
+                    steps = job.get("steps", [])
+                    alert_index = next(
+                        (i for i, step in enumerate(steps) if sent_alert(step)), None
+                    )
+                    # shortcut: failures after an alert are treated as notification jobs; upgrade if job roles become available.
+                    if alert_index is not None and not any(
+                        step.get("conclusion") == "failure"
+                        for step in steps[:alert_index]
+                    ):
                         continue
                     counts["jobs"] += 1
                     job_label = str(job.get("name", "")).replace(token, "[REDACTED]")
