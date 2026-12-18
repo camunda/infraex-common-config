@@ -57,3 +57,11 @@ No path needs a review from a specific team: the repository has no `CODEOWNERS` 
 - `./.github/workflows/scripts/tests/azure_rg_cleanup_test.sh`, on a PR that changes the Azure sweep, its workflow or `.github/workflows/scripts/tests/`: `azure_nightly_cleanup.yml`. `just test-azure-cleanup` runs it.
 - `./.github/workflows/scripts/tests/aws_global_db_teardown_test.sh`, on a PR that changes the AWS cleanup files: `aws_nightly_cleanup.yml`. The job logs in to AWS before the test.
 - `.tool-versions` pins `pre-commit`, Python, `just`, `shellcheck` and `yq`. The job `lint` installs them with `asdf-install-tooling` and fails when `pre-commit` does not match `.tool-versions`. `lint-global.yml` and `test.yml` pin `json5`. No file pins Docker.
+
+## Companion PRs
+
+- **Backports:** this repo has no release branches and no version
+  directories. All changes go to `main`, so no backport PR is needed.
+- **Docs:** update `README.md` in the same PR. camunda/camunda-docs does not
+  document this repo, so do not open a PR there.
+- If no backport or docs change is needed, state why in one line in the PR body.
