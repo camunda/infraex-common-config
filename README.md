@@ -159,7 +159,7 @@ To keep the environment organized, all resources in these regions are automatica
 
 `eu-central-2` (Zurich) and `eu-south-1` (Milan) are AWS **opt-in** regions: regions launched after 20 March 2019 are disabled by default and must be enabled on the account before anything can be created in them. Every other region above predates that cutoff and is enabled by default, which AWS does not allow to be disabled.
 
-Both are enabled, declared in [infraex-terraform `aws/regions.tf`](https://github.com/camunda/infraex-terraform/blob/main/aws/regions.tf) rather than clicked in the console, so the nightly drift detection notices if one is turned off again.
+[Terraform](https://github.com/camunda/infraex-terraform/blob/main/aws/regions.tf) manages both opt-ins. The [weekly IAM cleanup](.github/workflows/scripts/aws_global_cleanup.sh) keeps `smx-terraform-region-reader` by exact name so local Terraform plans can read both Region statuses.
 
 Enable an opt-in region there **before** adding it to a cleanup schedule. The cleanup does not tolerate a region it cannot reach: it fails loudly, which is deliberate. A region that stops being reachable is not being swept, and a disabled region keeps incurring charges for resources that are no longer visible — that must page someone, not degrade quietly.
 
