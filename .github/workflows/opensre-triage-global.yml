@@ -224,7 +224,7 @@ jobs:
                   path: ${{ runner.temp }}/opensre-results
             - name: Import Slack token
               id: vault
-              uses: camunda/infraex-common-config/.github/actions/vault-secrets@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
               with:
                   url: ${{ secrets.VAULT_ADDR || vars.VAULT_ADDR || 'https://vault.int.camunda.com' }}
                   path: ${{ secrets.VAULT_JWT_PATH || vars.VAULT_JWT_PATH || 'github-actions-camunda' }}

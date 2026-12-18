@@ -53,7 +53,7 @@ jobs:
             # Guarantees the pinned yq (.tool-versions) used by the region
             # derivation below, instead of relying on the runner image.
             - name: Install asdf tools
-              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
+              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
 
             - name: Determine DRY_RUN and matrix-derived regions
               env:
@@ -94,7 +94,7 @@ jobs:
               run: bash .github/workflows/scripts/tests/aws_global_cleanup_test.sh
 
             - name: Configure AWS CLI
-              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@aecac59fee651e895540dfa51191812d73d7cdf0 # main
+              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@99aa9632246cdf81648f10d9a7eb6bb9084fe23e # main
               with:
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: us-east-1
@@ -206,7 +206,7 @@ jobs:
 
             - name: Configure AWS CLI
               if: ${{ env.should_run == 'true' }}
-              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@aecac59fee651e895540dfa51191812d73d7cdf0 # main
+              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@99aa9632246cdf81648f10d9a7eb6bb9084fe23e # main
               with:
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: ${{ matrix.config.region }}
@@ -239,7 +239,7 @@ jobs:
 
             - name: Install asdf tools for global cleanup
               if: ${{ env.should_run == 'true' && env.AWS_REGION == 'eu-north-1' }}
-              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
+              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
 
             # this token is used to clone the github repository containing the base modules
             - name: Generate token for GitHub

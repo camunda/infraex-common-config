@@ -292,7 +292,7 @@ runs:
         - name: Import Secrets
           id: secrets
           if: ${{ steps.silence-check.outcome != 'success' }} # in case of success it means that a silence issue exists
-          uses: camunda/infraex-common-config/.github/actions/vault-secrets@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
+          uses: camunda/infraex-common-config/.github/actions/vault-secrets@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
           with:
               url: ${{ inputs.vault_addr }}
               path: ${{ inputs.vault_jwt_path }}
@@ -305,7 +305,7 @@ runs:
         - name: Notify in Slack in case of failure
           id: slack-notification
           if: ${{ steps.silence-check.outcome != 'success' }} # in case of success it means that a silence issue exists
-          uses: camunda/infraex-common-config/.github/actions/slack-post-message@dd458df3635e45f5b1d007877bb004d467858952 # 3.0.26
+          uses: camunda/infraex-common-config/.github/actions/slack-post-message@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
           with:
               token: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
               payload: |
