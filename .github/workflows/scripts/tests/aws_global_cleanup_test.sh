@@ -32,7 +32,9 @@ done
 case "$command" in
     'iam list-users'|'iam list-policies') ;;
     'iam list-roles')
-        if [ "${MOCK_IAM_MODE:-}" = github ] && [[ " $* " != *' NextToken '* ]]; then echo 'smx-github-actions-ci other-role'; fi ;;
+        if [ "${MOCK_IAM_MODE:-}" = github ] && [[ " $* " != *' NextToken '* ]]; then
+            echo 'smx-github-actions-ci smx-terraform-region-reader smx-terraform-region-reader-temp other-role'
+        fi ;;
     'iam list-attached-role-policies'|'iam list-role-policies'|'iam list-instance-profiles-for-role') ;;
     'iam delete-role') echo "delete-role ${*: -1}" >> "$AWS_LOG" ;;
     'iam list-open-id-connect-providers')
@@ -138,6 +140,11 @@ out=$(MOCK_IAM_MODE=github run good); rc=$?
     grep -Fxq 'delete-role other-role' "$tmp/aws.log" &&
     ! grep -Fxq 'delete-role smx-github-actions-ci' "$tmp/aws.log"
 check 'the GitHub Actions OIDC provider and the smx-github-actions roles are kept' $?
+
+[ "$rc" -eq 0 ] &&
+    ! grep -Fxq 'delete-role smx-terraform-region-reader' "$tmp/aws.log" &&
+    grep -Fxq 'delete-role smx-terraform-region-reader-temp' "$tmp/aws.log"
+check 'the Terraform Region reader is kept but a similarly named role is deleted' $?
 
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

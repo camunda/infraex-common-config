@@ -14,6 +14,7 @@ SKIP_ROLES=(
   "aws-ec2-spot-fleet-tagging-role*"
   "ref-arch-*"
   "smx-github-actions-*"
+  "smx-terraform-region-reader"
   "Wiz*"
   # Managed by IT through CloudFormation StackSets: never delete
   "stacksets-exec-*"
