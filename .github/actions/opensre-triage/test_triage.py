@@ -455,6 +455,8 @@ class StageTests(unittest.TestCase):
             "status": "completed",
             "conclusion": "failure",
             "event": "push",
+            "head_repository": {"full_name": "o/r"},
+            "repository": {"full_name": "o/r"},
         }
 
     def job(self, job_id, name):
@@ -688,6 +690,137 @@ class StageTests(unittest.TestCase):
         summary = Path(self.env["GITHUB_STEP_SUMMARY"]).read_text()
         self.assertIn("No alert: 3", summary)
         self.assertIn("Skipped: no successful alert", summary)
+        self.assertIn("Notify job: 2", summary)
+        self.assertEqual(summary.count("Skipped: alert job"), 2)
+        self.assertIn("notify | — | Skipped: alert job", summary)
+        self.assertIn("reporting | — | Skipped: alert job", summary)
+        self.assertIn("Failed: 0", summary)
+
+    def test_collect_skips_fork_and_unknown_pr_repositories(self):
+        runs = [
+            dict(
+                self.run,
+                id=1,
+                event="pull_request",
+                head_repository={"full_name": "fork/r"},
+            ),
+            dict(
+                self.run,
+                id=2,
+                event="pull_request_review",
+                head_repository={"full_name": "fork/r"},
+            ),
+            dict(self.run, id=3, event="pull_request", head_repository=None),
+            dict(self.run, id=4, event="pull_request", repository=None),
+            dict(
+                self.run, id=5, event="pull_request", head_repository={}, repository={}
+            ),
+            dict(
+                self.run,
+                id=6,
+                event="pull_request",
+                head_branch="schedules/stable/8.10",
+            ),
+            dict(self.run, id=7, event="pull_request_review"),
+            dict(
+                self.run,
+                id=8,
+                event="pull_request",
+                head_repository={"full_name": ""},
+                repository={"full_name": ""},
+            ),
+            dict(self.run, id=9, event="pull_request", head_repository="o/r"),
+        ]
+        missing_repo = dict(self.run, id=10, event="pull_request")
+        del missing_repo["repository"]
+        runs.append(missing_repo)
+        job_paths = []
+
+        def pages(api, token, path, key, **kwargs):
+            if key == "workflow_runs":
+                return iter(runs)
+            job_paths.append(path)
+            run_id = int(path.split("/actions/runs/")[1].split("/")[0])
+            failed = self.job(run_id, f"job {run_id}")
+            failed["steps"].pop()
+            return iter(
+                [
+                    failed,
+                    {
+                        "id": run_id + 100,
+                        "name": "notify",
+                        "conclusion": "success",
+                        "steps": [{"name": "Notify in Slack", "conclusion": "success"}],
+                    },
+                ]
+            )
+
+        with (
+            mock.patch.object(triage, "github_pages", side_effect=pages),
+            mock.patch.object(
+                triage,
+                "request",
+                side_effect=lambda url, token: (
+                    b'{"private":false}'
+                    if url.endswith("/repos/o/r")
+                    else b"##[error]failure"
+                ),
+            ),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(triage.collect(self.env), 0)
+        items = json.loads((Path(self.env["BUNDLE_DIR"]) / "items.json").read_text())
+        self.assertEqual([item["run"]["id"] for item in items], [6, 7])
+        self.assertEqual(
+            job_paths,
+            [f"/repos/o/r/actions/runs/{i}/jobs?filter=latest" for i in (6, 7)],
+        )
+        summary = Path(self.env["GITHUB_STEP_SUMMARY"]).read_text()
+        self.assertIn("Fork pull request: 8", summary)
+        self.assertEqual(summary.count("Skipped: fork pull request"), 8)
+        self.assertIn("Failed: 0", summary)
+
+    def test_collect_ignores_malformed_steps_and_continues(self):
+        self.env["MAX_INVESTIGATIONS"] = "3"
+        runs = [dict(self.run, id=i) for i in (1, 2, 3)]
+        missing = dict(self.job(1, "missing steps"), steps=None)
+        malformed = self.job(2, "malformed steps")
+        malformed["steps"].insert(0, None)
+        notify = {
+            "id": 101,
+            "name": "notify",
+            "conclusion": "success",
+            "steps": [{"name": "Notify in Slack", "conclusion": "success"}],
+        }
+        jobs = {1: [missing, notify], 2: [malformed], 3: [self.job(3, "good")]}
+
+        def pages(api, token, path, key, **kwargs):
+            if key == "workflow_runs":
+                return iter(runs)
+            run_id = int(path.split("/actions/runs/")[1].split("/")[0])
+            return iter(jobs[run_id])
+
+        self.assertFalse(triage.sent_alert(None))
+        self.assertFalse(triage.sent_alert({"name": None, "conclusion": "success"}))
+        with (
+            mock.patch.object(triage, "github_pages", side_effect=pages),
+            mock.patch.object(
+                triage,
+                "request",
+                side_effect=lambda url, token: (
+                    b'{"private":false}'
+                    if url.endswith("/repos/o/r")
+                    else b"##[error]failure"
+                ),
+            ),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(triage.collect(self.env), 0)
+        items = json.loads((Path(self.env["BUNDLE_DIR"]) / "items.json").read_text())
+        self.assertEqual([item["run"]["id"] for item in items], [1, 2, 3])
+        self.assertEqual([item["step"] for item in items], ["", "build", "build"])
+        summary = Path(self.env["GITHUB_STEP_SUMMARY"]).read_text()
+        self.assertIn("Selected: 3", summary)
         self.assertIn("Failed: 0", summary)
 
     def test_collect_run_and_listing_errors_keep_partial_results(self):

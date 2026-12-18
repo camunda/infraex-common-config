@@ -12,8 +12,8 @@ log to OpenRouter: up to 300 lines before the first `##[error]` marker and error
 lines. It also sends repository, workflow, branch, run number, job, and first
 failed step metadata. The excerpt comes from the job log; it is not limited to
 the failed step. Logs can contain sensitive data, even in public repositories.
-This includes logs from pull request runs, including runs from the repository's
-own branches. The filter does not check the pull request's source repository.
+This includes logs from pull request runs on the repository's own branches. The
+workflow skips pull request runs from forks or with missing repository details.
 
 The default endpoint is the US host `https://us.openrouter.ai/api/v1`. The
 default diagnosis model is `z-ai/glm-5.3`, and the default tool-call model is
