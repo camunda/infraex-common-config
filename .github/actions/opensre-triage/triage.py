@@ -471,10 +471,14 @@ def collect(env):
                     alert_index = next(
                         (i for i, step in enumerate(steps) if sent_alert(step)), None
                     )
-                    # shortcut: failures after an alert are treated as notification jobs; upgrade if job roles become available.
-                    if alert_index is not None and not any(
-                        step.get("conclusion") == "failure"
-                        for step in steps[:alert_index]
+                    # shortcut: infer notification jobs from names and step order; upgrade if job roles become available.
+                    if alert_index is not None and (
+                        job.get("name", "").lower()
+                        in {"notify", "report-failure", "report failures"}
+                        or not any(
+                            step.get("conclusion") == "failure"
+                            for step in steps[:alert_index]
+                        )
                     ):
                         continue
                     counts["jobs"] += 1

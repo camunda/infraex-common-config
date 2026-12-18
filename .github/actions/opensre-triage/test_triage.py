@@ -632,15 +632,20 @@ class StageTests(unittest.TestCase):
                 jobs.append(
                     {
                         "id": run_id + 100,
-                        "name": "notify",
-                        "conclusion": "failure" if run_id == 7 else "success",
-                        "steps": [
+                        "name": "reporting" if run_id == 8 else "notify",
+                        "conclusion": "failure" if run_id in (7, 8) else "success",
+                        "steps": (
+                            [{"name": "setup", "conclusion": "failure"}]
+                            if run_id == 7
+                            else []
+                        )
+                        + [
                             {
                                 "name": "Notify in Slack in case of failure",
                                 "conclusion": conclusion,
                             },
                             {"name": "cleanup", "conclusion": "failure"}
-                            if run_id == 7
+                            if run_id == 8
                             else {"name": "done", "conclusion": "success"},
                         ],
                     }

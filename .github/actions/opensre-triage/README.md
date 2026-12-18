@@ -59,6 +59,9 @@ The workflow selects failed runs only when a job has a successful step whose nam
 starts with `Notify in Slack`. It skips `*_target` events and runs without that
 step. A successful step does not guarantee delivery: the alert action can silence
 notifications, and another step can use the same name.
+For jobs that contain the alert, the workflow infers notification jobs from the
+job name and the order of failed steps. It can misclassify jobs with other names
+or jobs that fail only after an alert.
 
 The run search uses the creation time and reads at most ten pages. Runs created
 before the lookback window are not included, even if they fail within it. A
