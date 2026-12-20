@@ -86,7 +86,7 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
             - name: Configure AWS CLI
-              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@99aa9632246cdf81648f10d9a7eb6bb9084fe23e # main
+              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@51b4f4c9208a45312274ab477682c83140e7ff27 # main
               with:
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: eu-central-1
@@ -115,11 +115,11 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
             - name: Install asdf tools
-              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
+              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@a8235013b841108b1466013d3451e60a0fcdd83c # 3.0.30
 
             - name: Import Secrets
               id: secrets
-              uses: camunda/infraex-common-config/.github/actions/vault-secrets@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@a8235013b841108b1466013d3451e60a0fcdd83c # 3.0.30
               with:
                   url: ${{ secrets.VAULT_ADDR }}
                   path: ${{ secrets.VAULT_JWT_PATH }}
@@ -130,7 +130,7 @@ jobs:
                       secret/data/products/smx/ci/slack SLACK_BOT_TOKEN;
 
             - name: Configure AWS CLI
-              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@99aa9632246cdf81648f10d9a7eb6bb9084fe23e # main
+              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@51b4f4c9208a45312274ab477682c83140e7ff27 # main
               with:
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: ${{ matrix.region }}
@@ -427,7 +427,7 @@ jobs:
 
             - name: Post Audit Report to Slack
               if: steps.region-check.outputs.region_disabled != 'true' && steps.cloud-nuke-audit.outputs.UNALLOWLISTED_COUNT > 0
-              uses: camunda/infraex-common-config/.github/actions/slack-post-message@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
+              uses: camunda/infraex-common-config/.github/actions/slack-post-message@a8235013b841108b1466013d3451e60a0fcdd83c # 3.0.30
               with:
                   token: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
                   payload: |
@@ -493,7 +493,7 @@ jobs:
 
             - name: Post ELBv2 target group audit to Slack
               if: steps.region-check.outputs.region_disabled != 'true' && steps.tg-audit.outputs.TG_ALERT == 'true'
-              uses: camunda/infraex-common-config/.github/actions/slack-post-message@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
+              uses: camunda/infraex-common-config/.github/actions/slack-post-message@a8235013b841108b1466013d3451e60a0fcdd83c # 3.0.30
               with:
                   token: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
                   payload: |
@@ -568,11 +568,11 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
             - name: Install asdf tools
-              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
+              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@a8235013b841108b1466013d3451e60a0fcdd83c # 3.0.30
 
             - name: Import Secrets
               id: secrets
-              uses: camunda/infraex-common-config/.github/actions/vault-secrets@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@a8235013b841108b1466013d3451e60a0fcdd83c # 3.0.30
               with:
                   url: ${{ secrets.VAULT_ADDR }}
                   path: ${{ secrets.VAULT_JWT_PATH }}
@@ -583,7 +583,7 @@ jobs:
                       secret/data/products/smx/ci/slack SLACK_BOT_TOKEN;
 
             - name: Configure AWS CLI
-              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@99aa9632246cdf81648f10d9a7eb6bb9084fe23e # main
+              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@51b4f4c9208a45312274ab477682c83140e7ff27 # main
               with:
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: eu-central-1
@@ -720,7 +720,7 @@ jobs:
 
             - name: Post Audit Report to Slack
               if: steps.s3-audit.outputs.UNALLOWLISTED_COUNT > 0
-              uses: camunda/infraex-common-config/.github/actions/slack-post-message@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
+              uses: camunda/infraex-common-config/.github/actions/slack-post-message@a8235013b841108b1466013d3451e60a0fcdd83c # 3.0.30
               with:
                   token: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
                   payload: |
@@ -797,7 +797,7 @@ jobs:
 
             - name: Import Secrets
               id: secrets
-              uses: camunda/infraex-common-config/.github/actions/vault-secrets@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@a8235013b841108b1466013d3451e60a0fcdd83c # 3.0.30
               with:
                   url: ${{ secrets.VAULT_ADDR }}
                   path: ${{ secrets.VAULT_JWT_PATH }}
@@ -810,7 +810,7 @@ jobs:
                       secret/data/products/smx/ci/azure AZURE_SUBSCRIPTION_ID;
 
             - name: Azure Login with OIDC
-              uses: camunda/infraex-common-config/.github/actions/azure-login@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
+              uses: camunda/infraex-common-config/.github/actions/azure-login@a8235013b841108b1466013d3451e60a0fcdd83c # 3.0.30
               with:
                   client-id: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_CLIENT_ID }}
                   tenant-id: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_TENANT_ID }}
@@ -839,11 +839,11 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
             - name: Install asdf tools
-              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
+              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@a8235013b841108b1466013d3451e60a0fcdd83c # 3.0.30
 
             - name: Import Secrets
               id: secrets
-              uses: camunda/infraex-common-config/.github/actions/vault-secrets@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@a8235013b841108b1466013d3451e60a0fcdd83c # 3.0.30
               with:
                   url: ${{ secrets.VAULT_ADDR }}
                   path: ${{ secrets.VAULT_JWT_PATH }}
@@ -857,7 +857,7 @@ jobs:
                       secret/data/products/smx/ci/slack SLACK_BOT_TOKEN;
 
             - name: Azure Login with OIDC
-              uses: camunda/infraex-common-config/.github/actions/azure-login@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
+              uses: camunda/infraex-common-config/.github/actions/azure-login@a8235013b841108b1466013d3451e60a0fcdd83c # 3.0.30
               with:
                   client-id: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_CLIENT_ID }}
                   tenant-id: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_TENANT_ID }}
@@ -1020,7 +1020,7 @@ jobs:
 
             - name: Post Azure Audit Report to Slack
               if: steps.region-check.outputs.region_disabled != 'true' && steps.azure-audit.outputs.UNALLOWLISTED_RG_COUNT > 0
-              uses: camunda/infraex-common-config/.github/actions/slack-post-message@64e03a561ea80f7fc93d02d05c65a2bef0b77869 # 3.0.29
+              uses: camunda/infraex-common-config/.github/actions/slack-post-message@a8235013b841108b1466013d3451e60a0fcdd83c # 3.0.30
               with:
                   token: ${{ fromJSON(steps.secrets.outputs.secrets).SLACK_BOT_TOKEN }}
                   payload: |
