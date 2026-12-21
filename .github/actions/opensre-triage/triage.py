@@ -342,6 +342,24 @@ def summary(env, stage, counts, rows):
             file.write(text)
 
 
+def sent_alert(step):
+    return (
+        isinstance(step, dict)
+        and isinstance(step.get("name"), str)
+        and step["name"].startswith("Notify in Slack")
+        and step.get("conclusion") == "success"
+    )
+
+
+def job_steps(job):
+    steps = job.get("steps") or []
+    return (
+        [step for step in steps if isinstance(step, dict)]
+        if isinstance(steps, list)
+        else []
+    )
+
+
 def collect(env):
     rows = []
     counts = {
@@ -350,6 +368,9 @@ def collect(env):
         "selected": 0,
         "duplicates": 0,
         "no_error": 0,
+        "no_alert": 0,
+        "fork_pull_request": 0,
+        "notify_job": 0,
         "limited": 0,
         "failed": 0,
     }
@@ -408,7 +429,6 @@ def collect(env):
                     run.get("status") != "completed"
                     or run.get("conclusion") != "failure"
                     or not isinstance(event, str)
-                    or event == "pull_request"
                     or event.endswith("_target")
                 ):
                     continue
@@ -417,6 +437,21 @@ def collect(env):
                         token, "[REDACTED]"
                     )
                 )
+                if event.startswith("pull_request"):
+                    head_repo, base_repo = (
+                        run.get("head_repository"),
+                        run.get("repository"),
+                    )
+                    if not (
+                        isinstance(head_repo, dict)
+                        and isinstance(base_repo, dict)
+                        and isinstance(head_repo.get("full_name"), str)
+                        and head_repo["full_name"]
+                        and head_repo["full_name"] == base_repo.get("full_name")
+                    ):
+                        counts["fork_pull_request"] += 1
+                        rows.append((run_label, "—", "—", "Skipped: fork pull request"))
+                        continue
                 try:
                     if not cutoff <= timestamp(run["updated_at"]) <= now:
                         continue
@@ -444,6 +479,15 @@ def collect(env):
                         )
                     )
                     continue
+                if not any(
+                    sent_alert(step)
+                    for job in jobs
+                    if isinstance(job, dict)
+                    for step in job_steps(job)
+                ):
+                    counts["no_alert"] += 1
+                    rows.append((run_label, "—", "—", "Skipped: no successful alert"))
+                    continue
                 for job in jobs:
                     if not isinstance(job, dict):
                         counts["failed"] += 1
@@ -451,8 +495,25 @@ def collect(env):
                         continue
                     if job.get("conclusion") != "failure":
                         continue
+                    steps = job_steps(job)
+                    job_name = str(job.get("name") or "")
+                    job_label = job_name.replace(token, "[REDACTED]")
+                    alert_index = next(
+                        (i for i, step in enumerate(steps) if sent_alert(step)), None
+                    )
+                    # shortcut: infer notification jobs from names and step order; upgrade if job roles become available.
+                    if alert_index is not None and (
+                        job_name.lower()
+                        in {"notify", "report-failure", "report failures"}
+                        or not any(
+                            step.get("conclusion") == "failure"
+                            for step in steps[:alert_index]
+                        )
+                    ):
+                        counts["notify_job"] += 1
+                        rows.append((run_label, job_label, "—", "Skipped: alert job"))
+                        continue
                     counts["jobs"] += 1
-                    job_label = str(job.get("name", "")).replace(token, "[REDACTED]")
                     key = "—"
                     try:
                         log = (
@@ -472,8 +533,8 @@ def collect(env):
                             continue
                         step = next(
                             (
-                                s.get("name", "")
-                                for s in job.get("steps", [])
+                                str(s.get("name") or "")
+                                for s in steps
                                 if s.get("conclusion") == "failure"
                             ),
                             "",
