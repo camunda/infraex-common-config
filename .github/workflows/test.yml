@@ -144,7 +144,7 @@ jobs:
         permissions:
             contents: read
         container:
-            image: ubuntu:24.04
+            image: ubuntu:26.04
         steps:
             - name: Install the tools of the job
               run: |
