@@ -53,7 +53,7 @@ jobs:
             # Guarantees the pinned yq (.tool-versions) used by the region
             # derivation below, instead of relying on the runner image.
             - name: Install asdf tools
-              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@a8235013b841108b1466013d3451e60a0fcdd83c # 3.0.30
+              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@3dda2c233b13b955cd3c03319b669697f79ce303 # 3.0.32
 
             - name: Determine DRY_RUN and matrix-derived regions
               env:
@@ -94,7 +94,7 @@ jobs:
               run: bash .github/workflows/scripts/tests/aws_global_cleanup_test.sh
 
             - name: Configure AWS CLI
-              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@51b4f4c9208a45312274ab477682c83140e7ff27 # main
+              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@2340c8d1f7f60650dad612f1a8f2eba0a6f233ad # main
               with:
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: us-east-1
@@ -206,7 +206,7 @@ jobs:
 
             - name: Configure AWS CLI
               if: ${{ env.should_run == 'true' }}
-              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@51b4f4c9208a45312274ab477682c83140e7ff27 # main
+              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@2340c8d1f7f60650dad612f1a8f2eba0a6f233ad # main
               with:
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: ${{ matrix.config.region }}
@@ -239,14 +239,14 @@ jobs:
 
             - name: Install asdf tools for global cleanup
               if: ${{ env.should_run == 'true' && env.AWS_REGION == 'eu-north-1' }}
-              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@a8235013b841108b1466013d3451e60a0fcdd83c # 3.0.30
+              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@3dda2c233b13b955cd3c03319b669697f79ce303 # 3.0.32
 
             # this token is used to clone the github repository containing the base modules
             - name: Generate token for GitHub
               id: generate-github-token
               # Only run for the next step
               if: ${{ env.should_run == 'true' && env.AWS_REGION == 'eu-north-1' }}
-              uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@f8f96d13db0451c586331a2224e5d38344c77aaf # main
+              uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@bbb33d6d710c600efd80fe46fee93dc92a7e9bd1 # main
               with:
                   github-app-id-vault-key: GITHUB_APP_ID
                   github-app-id-vault-path: secret/data/products/smx/ci/github-app-smx-misc
