@@ -12,6 +12,8 @@ log to OpenRouter: up to 300 lines before the first `##[error]` marker and error
 lines. It also sends repository, workflow, branch, run number, job, and first
 failed step metadata. The excerpt comes from the job log; it is not limited to
 the failed step. Logs can contain sensitive data, even in public repositories.
+This includes logs from pull request runs on the repository's own branches. The
+workflow skips pull request runs from forks or with missing repository details.
 
 The default endpoint is the US host `https://us.openrouter.ai/api/v1`. The
 default diagnosis model is `z-ai/glm-5.3`, and the default tool-call model is
@@ -52,6 +54,14 @@ The reusable workflow accepts `lookback-minutes` (default `60`),
 `vault-secret-path`, and `vault-slack-secret-path`. See the workflow for their
 defaults and optional Vault connection secrets. The caller needs `actions: read`,
 `contents: read`, and `id-token: write`.
+
+The workflow selects failed runs only when a job has a successful step whose name
+starts with `Notify in Slack`. It skips `*_target` events and runs without that
+step. A successful step does not guarantee delivery: the alert action can silence
+notifications, and another step can use the same name.
+For jobs that contain the alert, the workflow infers notification jobs from the
+job name and the order of failed steps. It can misclassify jobs with other names
+or jobs that fail only after an alert.
 
 The run search uses the creation time and reads at most ten pages. Runs created
 before the lookback window are not included, even if they fail within it. A
