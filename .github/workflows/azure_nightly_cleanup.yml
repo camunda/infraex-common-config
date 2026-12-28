@@ -132,7 +132,7 @@ jobs:
             - name: Import Secrets
               if: ${{ env.should_run == 'true' }}
               id: secrets
-              uses: camunda/infraex-common-config/.github/actions/vault-secrets@3dda2c233b13b955cd3c03319b669697f79ce303 # 3.0.32
+              uses: camunda/infraex-common-config/.github/actions/vault-secrets@8dbac183aed4859abc1d7371af126ba15bb6ef5a # 3.0.33
               with:
                   url: ${{ secrets.VAULT_ADDR }}
                   path: ${{ secrets.VAULT_JWT_PATH }}
@@ -146,7 +146,7 @@ jobs:
 
             - name: Azure Login with OIDC
               if: ${{ env.should_run == 'true' }}
-              uses: camunda/infraex-common-config/.github/actions/azure-login@3dda2c233b13b955cd3c03319b669697f79ce303 # 3.0.32
+              uses: camunda/infraex-common-config/.github/actions/azure-login@8dbac183aed4859abc1d7371af126ba15bb6ef5a # 3.0.33
               with:
                   client-id: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_CLIENT_ID }}
                   tenant-id: ${{ fromJSON(steps.secrets.outputs.secrets).AZURE_TENANT_ID }}

@@ -639,7 +639,7 @@ jobs:
         permissions:
             contents: read
             id-token: write # Vault OIDC/JWT auth
-        uses: camunda/infraex-common-config/.github/workflows/commit-patch-global.yml@3dda2c233b13b955cd3c03319b669697f79ce303 # 3.0.32
+        uses: camunda/infraex-common-config/.github/workflows/commit-patch-global.yml@8dbac183aed4859abc1d7371af126ba15bb6ef5a # 3.0.33
         with:
             artifact-name: ${{ needs.lint.outputs.artifact_name }}
             patch-file-name: autofix.patch
