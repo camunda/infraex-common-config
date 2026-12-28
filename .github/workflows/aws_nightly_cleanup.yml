@@ -53,7 +53,7 @@ jobs:
             # Guarantees the pinned yq (.tool-versions) used by the region
             # derivation below, instead of relying on the runner image.
             - name: Install asdf tools
-              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@3dda2c233b13b955cd3c03319b669697f79ce303 # 3.0.32
+              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@8dbac183aed4859abc1d7371af126ba15bb6ef5a # 3.0.33
 
             - name: Determine DRY_RUN and matrix-derived regions
               env:
@@ -239,7 +239,7 @@ jobs:
 
             - name: Install asdf tools for global cleanup
               if: ${{ env.should_run == 'true' && env.AWS_REGION == 'eu-north-1' }}
-              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@3dda2c233b13b955cd3c03319b669697f79ce303 # 3.0.32
+              uses: camunda/infraex-common-config/./.github/actions/asdf-install-tooling@8dbac183aed4859abc1d7371af126ba15bb6ef5a # 3.0.33
 
             # this token is used to clone the github repository containing the base modules
             - name: Generate token for GitHub
