@@ -86,7 +86,7 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
             - name: Configure AWS CLI
-              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@3aba52de26e3ed074c93eeb42bd8850987b63b49 # main
+              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@7f46022cc8ce6727d6d39078644c1f1cee70923e # main
               with:
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: eu-central-1
@@ -130,7 +130,7 @@ jobs:
                       secret/data/products/smx/ci/slack SLACK_BOT_TOKEN;
 
             - name: Configure AWS CLI
-              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@3aba52de26e3ed074c93eeb42bd8850987b63b49 # main
+              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@7f46022cc8ce6727d6d39078644c1f1cee70923e # main
               with:
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: ${{ matrix.region }}
@@ -583,7 +583,7 @@ jobs:
                       secret/data/products/smx/ci/slack SLACK_BOT_TOKEN;
 
             - name: Configure AWS CLI
-              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@3aba52de26e3ed074c93eeb42bd8850987b63b49 # main
+              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@7f46022cc8ce6727d6d39078644c1f1cee70923e # main
               with:
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: eu-central-1

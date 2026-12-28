@@ -94,7 +94,7 @@ jobs:
               run: bash .github/workflows/scripts/tests/aws_global_cleanup_test.sh
 
             - name: Configure AWS CLI
-              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@3aba52de26e3ed074c93eeb42bd8850987b63b49 # main
+              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@7f46022cc8ce6727d6d39078644c1f1cee70923e # main
               with:
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: us-east-1
@@ -206,7 +206,7 @@ jobs:
 
             - name: Configure AWS CLI
               if: ${{ env.should_run == 'true' }}
-              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@3aba52de26e3ed074c93eeb42bd8850987b63b49 # main
+              uses: camunda/camunda-deployment-references/.github/actions/aws-configure-cli@7f46022cc8ce6727d6d39078644c1f1cee70923e # main
               with:
                   aws-profile: ${{ env.AWS_PROFILE }}
                   aws-region: ${{ matrix.config.region }}
@@ -246,7 +246,7 @@ jobs:
               id: generate-github-token
               # Only run for the next step
               if: ${{ env.should_run == 'true' && env.AWS_REGION == 'eu-north-1' }}
-              uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@ce6a8782033d11ebeb08bb5e507337ec8d6cd194 # main
+              uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@94bbc8482e0d9d29f2fc0ef6bef61c223fbc50b4 # main
               with:
                   github-app-id-vault-key: GITHUB_APP_ID
                   github-app-id-vault-path: secret/data/products/smx/ci/github-app-smx-misc
